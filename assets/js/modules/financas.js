@@ -129,7 +129,10 @@ function toggleAccordion(id) {
 // ==========================================
 // CONFIGURAÇÃO FINANCEIRA (BANCO)
 // ==========================================
-async function carregarConfigFinanceira() {
+// Chamadas simultâneas (Catálogo, Resumo, histórico de preço…) viram uma busca só; ver carregamentoCoalescido
+var carregarConfigFinanceira = carregamentoCoalescido(carregarConfigFinanceiraDoBanco);
+
+async function carregarConfigFinanceiraDoBanco() {
     try {
         const client = obterSupabaseClient();
         if (!client) return configFinanceira;
@@ -340,8 +343,8 @@ function margemDoProduto(produto, custoTotal, cfg = configFinanceira) {
 }
 
 // Preço por canal para receber o mesmo valor líquido em todos: (alvo + tarifa fixa) ÷ (1 − % descontado)
-function precificacaoProduto(produto, cfg = configFinanceira) {
-    const custo = custoProducaoProduto(produto, undefined, cfg);
+function precificacaoProduto(produto, cfg = configFinanceira, filamentos) {
+    const custo = custoProducaoProduto(produto, filamentos, cfg);
     const margem = margemDoProduto(produto, custo.total, cfg);
     const alvo = custo.total * (1 + margem.pct / 100);
     const fixos = produto.precos_fixos || {};
@@ -362,6 +365,61 @@ function precoProdutoNoCanal(produto, canal) {
     if (!produto) return 0;
     const p = precificacaoProduto(produto);
     return (p.canais[normalizarCanal(canal)] || p.canais['WhatsApp']).preco;
+}
+
+// ==========================================
+// HISTÓRICO DE PREÇO DOS PRODUTOS
+// ==========================================
+// Grava uma "fotografia" (custo, você recebe, preço por canal) de cada produto cuja tabela de preços
+// mudou desde o último registro. Chamado depois de editar produto, salvar parâmetros ou mexer em filamento.
+// Lê tudo direto do banco para não gravar valores calculados com dados ainda não carregados na tela.
+function fotografiaPrecoProduto(produto, cfg, filamentos) {
+    const p = precificacaoProduto(produto, cfg, filamentos);
+    const r2 = v => Math.round(v * 100) / 100;
+    return {
+        custo: r2(p.custo.total),
+        margem_pct: p.margem.pct,
+        recebe: r2(p.alvo),
+        precos: Object.fromEntries(CANAIS_VENDA.map(c => [c, r2(p.canais[c].preco)]))
+    };
+}
+
+async function registrarHistoricoPrecos(motivo, idsProdutos = null) {
+    try {
+        const client = obterSupabaseClient();
+        if (!client) return;
+
+        let consultaProdutos = client.from('produtos').select('*');
+        if (idsProdutos) consultaProdutos = consultaProdutos.in('id', idsProdutos);
+        const [{ data: produtos, error: e1 }, { data: filamentos, error: e2 }, { data: historico, error: e3 }, { error: e4 }] = await Promise.all([
+            consultaProdutos,
+            client.from('filamentos').select('*'),
+            client.from('produtos_historico_preco').select('produto_id, custo, recebe, precos').order('criado_em', { ascending: false }),
+            client.from('config_financeira').select('id').eq('id', 1).single()
+        ]);
+        // Sem os parâmetros do banco os preços sairiam com os valores padrão: melhor não gravar nada
+        if (e1 || e2 || e3 || e4) throw e1 || e2 || e3 || e4;
+        await carregarConfigFinanceira();
+
+        const ultimoPorProduto = {};
+        (historico || []).forEach(h => { if (!ultimoPorProduto[h.produto_id]) ultimoPorProduto[h.produto_id] = h; });
+
+        const iguais = (a, b) => Number(a.custo) === b.custo && Number(a.recebe) === b.recebe &&
+            CANAIS_VENDA.every(c => Number((a.precos || {})[c]) === b.precos[c]);
+
+        const novos = (produtos || []).map(produto => {
+            const foto = fotografiaPrecoProduto(produto, configFinanceira, filamentos || []);
+            const ultimo = ultimoPorProduto[produto.id];
+            return ultimo && iguais(ultimo, foto) ? null : { produto_id: produto.id, motivo, ...foto };
+        }).filter(Boolean);
+
+        if (!novos.length) return;
+        const { error } = await client.from('produtos_historico_preco').insert(novos);
+        if (error) throw error;
+    } catch (err) {
+        // O histórico é complementar: uma falha aqui não pode impedir o salvamento principal
+        console.error('Erro ao registrar histórico de preço:', err);
+    }
 }
 
 // Crédito parcelado recebido mês a mês (Site/WhatsApp): o dinheiro entra em parcelas, a 1ª um mês
@@ -535,6 +593,7 @@ async function salvarConfiguracoes(e) {
         fecharModalConfiguracoes();
 
         await recalcularPedidosEmAndamento(client);
+        await registrarHistoricoPrecos('Parâmetros de preço alterados');
 
         // Preços do catálogo (lista e, se aberto, o cadastro do produto) e o Resumo usam os parâmetros novos
         if (typeof aplicarFiltrosEExibir === 'function') aplicarFiltrosEExibir();

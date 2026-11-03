@@ -5,6 +5,36 @@ let categoriaFiltroAtual = 'Todas';
 let termoBuscaAtual = '';
 let insumosSelecionadosModal = [];
 
+// Tempo de impressão em qualquer formato antigo ("3:20", "02h 30m", "4") → "3h 20min", "4h" ou "55min"
+function formatarTempoCatalogo(tempoStr) {
+    const minutos = Math.round(minutosDeImpressao(tempoStr));
+    if (!(minutos > 0)) return '-';
+    const h = Math.floor(minutos / 60);
+    const m = minutos % 60;
+    if (h === 0) return `${m}min`;
+    return m === 0 ? `${h}h` : `${h}h ${String(m).padStart(2, '0')}min`;
+}
+
+// Campos Horas + Minutos do modal → valor padronizado no campo oculto input-prod-tempo ("2h 30m"), lido pelo resto do sistema
+function sincronizarTempoModal() {
+    const horas = Math.max(parseInt(document.getElementById('input-prod-tempo-h')?.value, 10) || 0, 0);
+    const minutos = Math.max(parseInt(document.getElementById('input-prod-tempo-m')?.value, 10) || 0, 0);
+    const total = horas * 60 + minutos;
+    const campo = document.getElementById('input-prod-tempo');
+    if (campo) campo.value = total > 0 ? `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, '0')}m` : '';
+    atualizarPrecificacaoModal();
+}
+
+function preencherTempoModal(tempoStr) {
+    const total = Math.round(minutosDeImpressao(tempoStr));
+    const campoH = document.getElementById('input-prod-tempo-h');
+    const campoM = document.getElementById('input-prod-tempo-m');
+    if (campoH) campoH.value = total > 0 ? Math.floor(total / 60) : '';
+    if (campoM) campoM.value = total > 0 ? total % 60 : '';
+    const campo = document.getElementById('input-prod-tempo');
+    if (campo) campo.value = tempoStr || '';
+}
+
 // Preenche a lista de sugestões de insumos do Catálogo com os filamentos cadastrados no Estoque (incluindo o ID)
 async function carregarSugestoesInsumosCatalogo() {
     const datalist = document.getElementById('lista-insumos-sugeridos');
@@ -30,18 +60,17 @@ async function carregarSugestoesInsumosCatalogo() {
     }
 }
 
-async function carregarProdutos() {
-    try {
-        // A precificação usa os parâmetros financeiros e o custo médio dos filamentos
-        if (typeof carregarConfigFinanceira === 'function') await carregarConfigFinanceira();
-        if (typeof carregarFilamentos === 'function' && (typeof listaFilamentosGlobal === 'undefined' || listaFilamentosGlobal.length === 0)) {
-            await carregarFilamentos();
-        }
+// "var" para outros módulos poderem testar com typeof antes deste arquivo rodar; ver carregamentoCoalescido
+var carregarProdutos = carregamentoCoalescido(carregarProdutosDoBanco);
 
-        const { data, error } = await _supabase
-            .from('produtos')
-            .select('*')
-            .order('nome', { ascending: true });
+async function carregarProdutosDoBanco() {
+    try {
+        // A precificação usa os parâmetros financeiros e o custo médio dos filamentos: as três buscas correm juntas
+        const [{ data, error }] = await Promise.all([
+            _supabase.from('produtos').select('*').order('nome', { ascending: true }),
+            typeof carregarConfigFinanceira === 'function' ? carregarConfigFinanceira() : null,
+            typeof garantirFilamentosCarregados === 'function' ? garantirFilamentosCarregados() : null
+        ]);
 
         if (error) throw error;
 
@@ -49,31 +78,65 @@ async function carregarProdutos() {
         renderizarFiltrosEBarraBusca();
         aplicarFiltrosEExibir();
         atualizarSelectProdutosModal(listaProdutosGlobal);
+        // O Kanban de pedidos tira a foto do produto desta lista: se já foi desenhado sem ela, redesenha
+        if (typeof reexibirKanban === 'function') reexibirKanban();
     } catch (err) {
         console.error('Erro ao carregar catálogo de produtos:', err.message);
     }
+}
+
+const CATEGORIAS_BASE = [
+    'Geek & Games',
+    'Casa & Decoração',
+    'Vasos & Jardinagem',
+    'Luminárias & Iluminação',
+    'Utilidades & Acessórios',
+    'Escritório & Setup',
+    'Colecionáveis & Action Figures'
+];
+
+// Categorias padrão + as criadas nos produtos já cadastrados (+ "Geral", usada quando nada é escolhido)
+function categoriasDisponiveis() {
+    const set = new Set([...CATEGORIAS_BASE, 'Geral']);
+    listaProdutosGlobal.forEach(p => { if (p.categoria) set.add(p.categoria); });
+    return Array.from(set);
+}
+
+// Lista completa no select do modal (o datalist antigo escondia as outras categorias quando o campo já tinha valor)
+function preencherCategoriasModal(selecionada = 'Geral') {
+    const select = document.getElementById('input-prod-categoria');
+    if (!select) return;
+    const categorias = categoriasDisponiveis();
+    if (selecionada && !categorias.includes(selecionada)) categorias.push(selecionada);
+    select.innerHTML = categorias.map(c => `<option value="${escaparHtml(c)}">${escaparHtml(c)}</option>`).join('')
+        + '<option value="__nova__">+ Nova categoria…</option>';
+    select.value = selecionada || 'Geral';
+    select.dataset.anterior = select.value;
+}
+
+function aoEscolherCategoriaModal(select) {
+    if (select.value !== '__nova__') {
+        select.dataset.anterior = select.value;
+        return;
+    }
+    const nome = (prompt('Nome da nova categoria:') || '').trim();
+    if (!nome) {
+        select.value = select.dataset.anterior || 'Geral';
+        return;
+    }
+    if (![...select.options].some(o => o.value === nome)) {
+        select.querySelector('option[value="__nova__"]').insertAdjacentHTML('beforebegin', `<option value="${escaparHtml(nome)}">${escaparHtml(nome)}</option>`);
+    }
+    select.value = nome;
+    select.dataset.anterior = nome;
 }
 
 function renderizarFiltrosEBarraBusca() {
     const container = document.getElementById('tabela-catalogo-container');
     if (!container) return;
 
-    const categoriasBase = [
-        'Todas', 
-        'Geek & Games', 
-        'Casa & Decoração', 
-        'Vasos & Jardinagem', 
-        'Luminárias & Iluminação', 
-        'Utilidades & Acessórios', 
-        'Escritório & Setup', 
-        'Colecionáveis & Action Figures'
-    ];
-    
-    const categoriasSet = new Set(categoriasBase);
-    listaProdutosGlobal.forEach(p => {
-        if (p.categoria) categoriasSet.add(p.categoria);
-    });
-    const categorias = Array.from(categoriasSet);
+    // "Geral" só vira filtro quando algum produto está nela (como antes)
+    const categorias = ['Todas', ...categoriasDisponiveis().filter(c => c !== 'Geral' || listaProdutosGlobal.some(p => p.categoria === 'Geral'))];
 
     let controlesHtml = document.getElementById('catalogo-controles');
     if (!controlesHtml) {
@@ -157,8 +220,10 @@ function renderizarTabelaProdutos(produtos) {
                         <th class="p-3">Produto</th>
                         <th class="p-3">Categoria</th>
                         <th class="p-3">Insumo / Bico</th>
-                        <th class="p-3">Tempo / Peso</th>
+                        <th class="p-3 text-right">Tempo</th>
+                        <th class="p-3 text-right">Peso</th>
                         <th class="p-3">Custo</th>
+                        <th class="p-3" title="Valor líquido que você quer receber por unidade, em qualquer canal">Você recebe</th>
                         <th class="p-3">Preço por canal</th>
                         <th class="p-3 text-center">Pronta Entrega</th>
                         <th class="p-3 text-right">Ações</th>
@@ -188,7 +253,7 @@ function renderizarTabelaProdutos(produtos) {
             <tr class="hover:bg-slate-800/40 transition">
                 <td class="p-3">
                     ${item.imagem_url ? `
-                        <img src="${item.imagem_url}" alt="${item.nome}" class="w-9 h-9 rounded-lg object-cover border border-slate-800">
+                        <img src="${item.imagem_url}" alt="${item.nome}" class="w-9 h-9 rounded-lg object-contain bg-[#ffffff] border border-slate-800">
                     ` : `
                         <div class="w-9 h-9 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-sm text-slate-500">📦</div>
                     `}
@@ -200,22 +265,21 @@ function renderizarTabelaProdutos(produtos) {
                         ${item.troca_cor_ams ? '<span class="text-[9px] bg-indigo-900/80 text-indigo-300 px-1.5 py-0.2 rounded border border-indigo-700/50" title="Exige AMS / Troca de cor">🎨 Multicor</span>' : ''}
                     </div>
                 </td>
-                <td class="p-3">
-                    <span class="bg-slate-800/80 border border-slate-700 text-slate-300 px-2 py-0.5 rounded-full text-[10px]">
-                        ${item.categoria || 'Geral'}
-                    </span>
-                </td>
-                <td class="p-3">
+                <td class="p-3 text-slate-300 whitespace-nowrap">${item.categoria || 'Geral'}</td>
+                <td class="p-3 max-w-[180px]">
                     <div class="text-slate-200">${item.insumo_padrao || '-'}</div>
                     <div class="text-[10px] text-slate-500 font-mono">bico: ${item.bico_recomendado || '0.4mm'}</div>
                 </td>
-                <td class="p-3 font-mono">
-                    <div class="text-amber-400">⏱️ ${item.tempo_impressao || '-'}</div>
-                    <div class="text-slate-400 text-[10px]">${item.peso_gramas ? item.peso_gramas + 'g' : '-'}</div>
-                </td>
+                <td class="p-3 font-mono text-right text-slate-200 whitespace-nowrap">${formatarTempoCatalogo(item.tempo_impressao)}</td>
+                <td class="p-3 font-mono text-right text-slate-200 whitespace-nowrap">${item.peso_gramas ? `${item.peso_gramas} g` : '-'}</td>
                 <td class="p-3 font-mono text-slate-400">
                     <div>${custoFormatado}</div>
-                    ${precificacao ? `<div class="text-[10px] text-slate-500">margem ${precificacao.margem.pct.toLocaleString('pt-BR')}%</div>` : ''}
+                </td>
+                <td class="p-3 font-mono whitespace-nowrap">
+                    ${precificacao ? `
+                        <div class="text-white font-bold">${moedaProduto(precificacao.alvo)}</div>
+                        <div class="text-[10px] text-slate-500">margem ${precificacao.margem.pct.toLocaleString('pt-BR')}%</div>
+                    ` : '<span class="text-slate-600">-</span>'}
                 </td>
                 <td class="p-3 font-mono space-y-0.5 min-w-[150px]">${precosCanais}</td>
                 <td class="p-3 text-center font-mono">
@@ -259,6 +323,70 @@ function atualizarSelectProdutosModal(produtos) {
 }
 
 // LÓGICA DE UPLOAD DE IMAGEM DO COMPUTADOR PARA O SUPABASE STORAGE
+const BUCKET_FOTOS_PRODUTOS = 'produtos-imagens';
+const TAMANHO_FOTO_PRODUTO = 800;
+
+// Foto enviada neste modal e ainda não salva no produto: se o modal fechar sem salvar, ou outra foto for escolhida, ela é apagada
+let fotoPendenteModal = null;
+// Foto que o produto em edição tinha ao abrir o modal: apagada do Storage só depois que a troca for salva
+let fotoOriginalModal = null;
+
+function caminhoFotoNoStorage(url) {
+    const marcador = `/${BUCKET_FOTOS_PRODUTOS}/`;
+    const i = (url || '').indexOf(marcador);
+    return i === -1 ? null : decodeURIComponent(url.slice(i + marcador.length).split('?')[0]);
+}
+
+async function apagarFotoDoStorage(url) {
+    const caminho = caminhoFotoNoStorage(url);
+    if (!caminho) return;
+    const { error } = await _supabase.storage.from(BUCKET_FOTOS_PRODUTOS).remove([caminho]);
+    if (error) console.error('Erro ao apagar foto antiga do Storage:', error);
+}
+
+async function descartarFotoPendenteModal() {
+    if (!fotoPendenteModal) return;
+    const url = fotoPendenteModal;
+    fotoPendenteModal = null;
+    await apagarFotoDoStorage(url);
+}
+
+// Coloca a foto inteira, centralizada, num quadrado 800×800 de fundo branco (padrão de marketplace) e comprime
+async function padronizarFotoProduto(file) {
+    const urlLocal = URL.createObjectURL(file);
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error('Não foi possível ler esta imagem. Tente uma foto JPG, PNG ou WebP.'));
+            el.src = urlLocal;
+        });
+
+        const lado = TAMANHO_FOTO_PRODUTO;
+        const canvas = document.createElement('canvas');
+        canvas.width = lado;
+        canvas.height = lado;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, lado, lado);
+        ctx.imageSmoothingQuality = 'high';
+
+        const escala = Math.min(lado / img.naturalWidth, lado / img.naturalHeight);
+        const w = Math.round(img.naturalWidth * escala);
+        const h = Math.round(img.naturalHeight * escala);
+        ctx.drawImage(img, Math.round((lado - w) / 2), Math.round((lado - h) / 2), w, h);
+
+        const gerar = (tipo) => new Promise(resolve => canvas.toBlob(resolve, tipo, 0.85));
+        // WebP é bem menor; navegadores que não geram WebP devolvem PNG, então cai para JPEG
+        let blob = await gerar('image/webp');
+        if (!blob || blob.type !== 'image/webp') blob = await gerar('image/jpeg');
+        if (!blob) throw new Error('Não foi possível processar a imagem.');
+        return blob;
+    } finally {
+        URL.revokeObjectURL(urlLocal);
+    }
+}
+
 async function previewEUploadImagem(event) {
     const file = event.target.files[0];
     if (!file) return;
@@ -270,24 +398,29 @@ async function previewEUploadImagem(event) {
     const btnSalvar = document.getElementById('btn-salvar-produto');
 
     try {
-        if (statusText) statusText.textContent = '⏳ Enviando foto...';
+        if (statusText) statusText.textContent = '⏳ Ajustando e enviando foto...';
         if (btnSalvar) btnSalvar.disabled = true;
 
-        const fileExt = file.name.split('.').pop();
+        const blob = await padronizarFotoProduto(file);
+        const fileExt = blob.type === 'image/webp' ? 'webp' : 'jpg';
         const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
         const filePath = `produtos/${fileName}`;
 
         const { data, error } = await _supabase.storage
-            .from('produtos-imagens')
-            .upload(filePath, file);
+            .from(BUCKET_FOTOS_PRODUTOS)
+            .upload(filePath, blob, { contentType: blob.type });
 
         if (error) throw error;
 
+        // Trocou de foto de novo antes de salvar: a anterior (nunca usada) sai do Storage
+        await descartarFotoPendenteModal();
+
         const { data: publicData } = _supabase.storage
-            .from('produtos-imagens')
+            .from(BUCKET_FOTOS_PRODUTOS)
             .getPublicUrl(filePath);
 
         const urlFinal = publicData.publicUrl;
+        fotoPendenteModal = urlFinal;
 
         if (inputUrl) inputUrl.value = urlFinal;
         if (previewImg) {
@@ -411,8 +544,9 @@ function atualizarPrecificacaoModal() {
         ${linha('Máquina', moedaProduto(c.maquina), `${c.horas.toFixed(2).replace('.', ',')} h × ${moedaProduto(custoHoraImpressao())}/h`)}
         ${linha('Embalagem e insumos', moedaProduto(c.embalagem))}
         <div class="flex justify-between gap-2 border-t border-slate-800 pt-1 font-semibold"><span class="text-slate-200">(=) Custo de produção</span><span class="font-mono text-slate-100">${moedaProduto(c.total)}</span></div>
-        ${linha('Margem', `${p.margem.pct.toLocaleString('pt-BR')}%`, p.margem.origem === 'padrao' ? '(padrão)' : '')}
+        ${linha('(+) Lucro', moedaProduto(p.alvo - c.total), `margem de ${p.margem.pct.toLocaleString('pt-BR')}% sobre o custo${p.margem.origem === 'padrao' ? ' (padrão)' : ''}`)}
         <div class="flex justify-between gap-2 font-semibold"><span class="text-slate-200">(=) Você quer receber por unidade</span><span class="font-mono text-emerald-300">${moedaProduto(p.alvo)}</span></div>
+        ${c.total > 0 ? `<div class="text-[10px] text-slate-500 text-right">custo de volta + lucro = ${(p.alvo / c.total).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}× o custo de produção</div>` : ''}
     `;
 
     CANAIS_VENDA.forEach(canal => {
@@ -493,6 +627,11 @@ async function abrirModalNovoProduto() {
     
     const form = document.getElementById('form-produto');
     if (form) form.reset();
+    preencherTempoModal('');
+    preencherCategoriasModal('Geral');
+    fotoPendenteModal = null;
+    fotoOriginalModal = null;
+    carregarHistoricoPrecoModal(null);
 
     insumosSelecionadosModal = [];
     renderizarTagsInsumosModal();
@@ -526,6 +665,15 @@ async function abrirModalNovoProduto() {
 function fecharModalNovoProduto() {
     const modal = document.getElementById('modal-novo-produto');
     if (modal) modal.classList.add('hidden');
+    // Fechou sem salvar: a foto enviada não ficou em nenhum produto (após salvar, fotoPendenteModal já é null)
+    descartarFotoPendenteModal();
+}
+
+// Apaga a foto do Storage se nenhum outro produto do catálogo usa a mesma URL
+async function apagarFotoSeSemUso(url, idProdutoIgnorado) {
+    if (!url) return;
+    const emUso = listaProdutosGlobal.some(p => p.imagem_url === url && String(p.id) !== String(idProdutoIgnorado));
+    if (!emUso) await apagarFotoDoStorage(url);
 }
 
 async function salvarProduto(event) {
@@ -547,8 +695,8 @@ async function salvarProduto(event) {
     const precificacao = precificacaoProduto(formPreco);
 
     const dadosProduto = {
+        // SKU não vai no payload: o banco gera PRD-0001… no cadastro e o mantém na edição
         nome: document.getElementById('input-prod-nome')?.value,
-        sku: document.getElementById('input-prod-sku')?.value,
         categoria: document.getElementById('input-prod-categoria')?.value || 'Geral',
         imagem_url: document.getElementById('input-prod-imagem-url')?.value || null,
         tempo_impressao: document.getElementById('input-prod-tempo')?.value,
@@ -570,21 +718,87 @@ async function salvarProduto(event) {
 
     try {
         let error;
+        let idSalvo = id;
         if (id) {
             const res = await _supabase.from('produtos').update(dadosProduto).eq('id', id);
             error = res.error;
         } else {
-            const res = await _supabase.from('produtos').insert([dadosProduto]);
+            const res = await _supabase.from('produtos').insert([dadosProduto]).select('id').single();
             error = res.error;
+            idSalvo = res.data?.id;
         }
 
         if (error) throw error;
+
+        if (idSalvo) await registrarHistoricoPrecos(id ? 'Produto editado' : 'Produto cadastrado', [idSalvo]);
+
+        // A foto nova agora pertence ao produto; a antiga (se trocada) sai do Storage
+        fotoPendenteModal = null;
+        if (id && fotoOriginalModal && fotoOriginalModal !== dadosProduto.imagem_url) {
+            await apagarFotoSeSemUso(fotoOriginalModal, id);
+        }
+        fotoOriginalModal = null;
 
         fecharModalNovoProduto();
         await carregarProdutos();
     } catch (err) {
         alert('Erro ao salvar produto: ' + err.message);
     }
+}
+
+// Lista do mais recente para o mais antigo; cada linha compara com o registro anterior e só mostra o que mudou
+async function carregarHistoricoPrecoModal(produtoId) {
+    const wrapper = document.getElementById('prod-historico-preco-wrapper');
+    const lista = document.getElementById('prod-historico-preco');
+    const contagem = document.getElementById('prod-historico-preco-contagem');
+    if (!wrapper || !lista) return;
+
+    wrapper.open = false;
+    if (!produtoId) {
+        wrapper.classList.add('hidden');
+        return;
+    }
+    wrapper.classList.remove('hidden');
+    lista.innerHTML = '<p class="text-slate-500">Carregando…</p>';
+    if (contagem) contagem.textContent = '';
+
+    const { data, error } = await _supabase
+        .from('produtos_historico_preco')
+        .select('*')
+        .eq('produto_id', produtoId)
+        .order('criado_em', { ascending: false });
+
+    if (error) {
+        lista.innerHTML = '<p class="text-red-400">Não foi possível carregar o histórico.</p>';
+        return;
+    }
+    const registros = data || [];
+    if (contagem) contagem.textContent = registros.length === 1 ? '1 registro' : `${registros.length} registros`;
+    if (!registros.length) {
+        lista.innerHTML = '<p class="text-slate-500">Nenhuma alteração registrada ainda.</p>';
+        return;
+    }
+
+    const mudanca = (antes, depois) => antes === undefined || Number(antes) === Number(depois)
+        ? `<span class="text-slate-200">${moedaProduto(depois)}</span>`
+        : `<span class="text-slate-500 line-through">${moedaProduto(antes)}</span> <span class="text-slate-500">→</span> <span class="text-indigo-300 font-semibold">${moedaProduto(depois)}</span>`;
+
+    lista.innerHTML = registros.map((r, i) => {
+        const anterior = registros[i + 1];
+        const data = new Date(r.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const quem = r.usuario_email ? r.usuario_email.split('@')[0] : '';
+        // Primeiro registro mostra todos os canais; os demais, só os que mudaram
+        const canais = CANAIS_VENDA.filter(c => !anterior || Number((anterior.precos || {})[c]) !== Number((r.precos || {})[c]));
+        return `
+            <div class="border-l-2 ${i === 0 ? 'border-indigo-500' : 'border-slate-700'} pl-2.5 space-y-0.5">
+                <div class="flex justify-between gap-2">
+                    <span class="text-slate-300 font-semibold">${escaparHtml(r.motivo)}</span>
+                    <span class="text-[10px] text-slate-500 font-mono whitespace-nowrap">${data}${quem ? ` · ${escaparHtml(quem)}` : ''}</span>
+                </div>
+                <div class="font-mono text-slate-400">Você recebe ${mudanca(anterior?.recebe, r.recebe)} <span class="text-slate-600">·</span> custo ${mudanca(anterior?.custo, r.custo)}${r.margem_pct != null ? ` <span class="text-slate-600">·</span> margem ${Number(r.margem_pct).toLocaleString('pt-BR')}%` : ''}</div>
+                ${canais.length ? `<div class="font-mono text-slate-400 flex flex-wrap gap-x-3">${canais.map(c => `<span>${c} ${mudanca(anterior ? (anterior.precos || {})[c] : undefined, (r.precos || {})[c])}</span>`).join('')}</div>` : ''}
+            </div>`;
+    }).join('');
 }
 
 async function abrirModalEditarProduto(id) {
@@ -596,9 +810,12 @@ async function abrirModalEditarProduto(id) {
     if (document.getElementById('input-produto-id')) document.getElementById('input-produto-id').value = produto.id;
     if (document.getElementById('input-prod-nome')) document.getElementById('input-prod-nome').value = produto.nome || '';
     if (document.getElementById('input-prod-sku')) document.getElementById('input-prod-sku').value = produto.sku || '';
-    if (document.getElementById('input-prod-categoria')) document.getElementById('input-prod-categoria').value = produto.categoria || 'Geral';
+    preencherCategoriasModal(produto.categoria || 'Geral');
     if (document.getElementById('input-prod-imagem-url')) document.getElementById('input-prod-imagem-url').value = produto.imagem_url || '';
-    
+    fotoPendenteModal = null;
+    fotoOriginalModal = produto.imagem_url || null;
+    carregarHistoricoPrecoModal(produto.id);
+
     const previewImg = document.getElementById('preview-foto-produto');
     const placeholder = document.getElementById('preview-foto-placeholder');
     const statusText = document.getElementById('upload-status-text');
@@ -618,7 +835,7 @@ async function abrirModalEditarProduto(id) {
         if (statusText) statusText.textContent = 'Nenhum arquivo enviado';
     }
 
-    if (document.getElementById('input-prod-tempo')) document.getElementById('input-prod-tempo').value = produto.tempo_impressao || '';
+    preencherTempoModal(produto.tempo_impressao);
     if (document.getElementById('input-prod-peso')) document.getElementById('input-prod-peso').value = produto.peso_gramas || '';
     
     if (produto.insumo_padrao) {
@@ -652,15 +869,15 @@ async function excluirProduto(id) {
     if (!confirm('Tem certeza que deseja excluir este produto do catálogo?')) return;
 
     try {
+        const fotoDoProduto = listaProdutosGlobal.find(p => p.id === id)?.imagem_url;
         const { error } = await _supabase.from('produtos').delete().eq('id', id);
         if (error) throw error;
-        
+
+        await apagarFotoSeSemUso(fotoDoProduto, id);
         await carregarProdutos();
     } catch (err) {
         alert('Erro ao excluir produto: ' + err.message);
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    carregarProdutos();
-});
+// A carga inicial é feita por exibirApp() (auth.js), depois que a sessão é confirmada

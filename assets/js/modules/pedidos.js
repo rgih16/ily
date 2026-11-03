@@ -430,29 +430,41 @@ async function estornarFilamentosDoPedido(pedido) {
     }
 }
 
-async function carregarPedidos() {
-    try {
-        if (typeof carregarFilamentos === 'function' && (!listaFilamentosGlobal || listaFilamentosGlobal.length === 0)) {
-            await carregarFilamentos();
-        }
+// "var" para outros módulos poderem testar com typeof antes deste arquivo rodar; ver carregamentoCoalescido
+var carregarPedidos = carregamentoCoalescido(carregarPedidosDoBanco);
 
-        const { data, error } = await _supabase
-            .from('pedidos')
-            .select('*')
-            .order('created_at', { ascending: false });
+async function carregarPedidosDoBanco() {
+    try {
+        // Filamentos (alerta de falta de insumo nos cards) e pedidos correm juntos
+        const [{ data, error }] = await Promise.all([
+            _supabase.from('pedidos').select('*').order('created_at', { ascending: false }),
+            typeof garantirFilamentosCarregados === 'function' ? garantirFilamentosCarregados() : null
+        ]);
 
         if (error) throw error;
 
         listaPedidosGlobal = data || [];
-        
-        const inputBusca = document.getElementById('input-busca-pedido');
-        if (inputBusca && inputBusca.value.trim().length > 0) {
-            filtrarPedidosKanban();
-        } else {
-            renderizarKanban(listaPedidosGlobal);
-        }
+        pedidosJaCarregados = true;
+        desenharKanbanAtual();
     } catch (err) {
         console.error('Erro ao carregar pedidos:', err.message);
+    }
+}
+
+let pedidosJaCarregados = false;
+
+// Chamado quando chegam os produtos: só redesenha se os pedidos já estão na tela
+function reexibirKanban() {
+    if (pedidosJaCarregados) desenharKanbanAtual();
+}
+
+// Desenha o Kanban com os pedidos em memória, respeitando a busca digitada
+function desenharKanbanAtual() {
+    const inputBusca = document.getElementById('input-busca-pedido');
+    if (inputBusca && inputBusca.value.trim().length > 0) {
+        filtrarPedidosKanban();
+    } else {
+        renderizarKanban(listaPedidosGlobal);
     }
 }
 
@@ -671,7 +683,7 @@ function criarCardPedido(pedido) {
     const anterior = FLUXO_ANTERIOR_PEDIDO[pedido.status];
 
     const foto = produto && produto.imagem_url
-        ? `<img src="${escaparHtml(produto.imagem_url)}" alt="" class="w-10 h-10 rounded-lg object-cover border border-slate-800 shrink-0">`
+        ? `<img src="${escaparHtml(produto.imagem_url)}" alt="" class="w-10 h-10 rounded-lg object-contain bg-[#ffffff] border border-slate-800 shrink-0">`
         : `<div class="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center shrink-0 text-slate-500">${ICONE_CAIXA}</div>`;
 
     let botaoAvancar = '';
@@ -774,7 +786,7 @@ async function abrirDetalhesPedido(id) {
 
     // Cabeçalho: foto + nome do produto, e embaixo os dados do pedido
     document.getElementById('detalhe-pedido-foto').innerHTML = produto && produto.imagem_url
-        ? `<img src="${escaparHtml(produto.imagem_url)}" alt="" class="w-14 h-14 rounded-xl object-cover border border-slate-800">`
+        ? `<img src="${escaparHtml(produto.imagem_url)}" alt="" class="w-14 h-14 rounded-xl object-contain bg-[#ffffff] border border-slate-800">`
         : `<div class="w-14 h-14 rounded-xl bg-slate-800 flex items-center justify-center text-slate-500">${ICONE_CAIXA}</div>`;
     document.getElementById('detalhe-pedido-titulo').innerHTML = `${escaparHtml(pedido.produto || 'Produto não informado')}${
         produto && produto.sku ? ` <span class="text-xs font-normal text-slate-500">· ${escaparHtml(produto.sku)}</span>` : ''}`;
@@ -1683,7 +1695,7 @@ function abrirDetalhesProdutoPorNome(nomeProduto) {
             if (elBico) elBico.textContent = produto.bico_recomendado || '0.4mm';
 
             const elTempo = document.getElementById('detalhe-prod-tempo');
-            if (elTempo) elTempo.textContent = produto.tempo_impressao || '-';
+            if (elTempo) elTempo.textContent = formatarTempoUnidade(produto.tempo_impressao);
 
             const elPeso = document.getElementById('detalhe-prod-peso');
             if (elPeso) elPeso.textContent = produto.peso_gramas ? `${produto.peso_gramas}g` : '-';
@@ -1782,9 +1794,4 @@ if (typeof window !== 'undefined') {
     window.mostrarToastAviso = mostrarToastAviso;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    carregarPedidos();
-    if (typeof carregarProdutos === 'function') {
-        carregarProdutos();
-    }
-});
+// A carga inicial é feita por exibirApp() (auth.js), depois que a sessão é confirmada

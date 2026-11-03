@@ -25,8 +25,18 @@ function formatarDataCompra(valor) {
     return partes ? `${partes[3]}/${partes[2]}/${partes[1]}` : '-';
 }
 
-// Carrega filamentos + compras e renderiza a tabela com os alertas de estoque mínimo
-async function carregarFilamentos() {
+// Carrega filamentos + compras e renderiza a tabela com os alertas de estoque mínimo.
+// "var" (e não const) para outros módulos poderem testar com typeof antes deste arquivo rodar.
+var carregarFilamentos = carregamentoCoalescido(carregarFilamentosDoBanco);
+
+// Para quem só precisa dos filamentos na memória: aproveita a carga em curso ou carrega se ainda não há nada
+async function garantirFilamentosCarregados() {
+    const emCurso = carregarFilamentos.emAndamento();
+    if (emCurso) return emCurso;
+    if (!listaFilamentosGlobal.length) return carregarFilamentos();
+}
+
+async function carregarFilamentosDoBanco() {
     const tabelaBody = document.getElementById('lista-filamentos');
 
     try {
@@ -176,6 +186,8 @@ function notificarMudancaEstoqueFilamento() {
     if (typeof carregarDadosFinanceiros === 'function') carregarDadosFinanceiros();
     if (typeof carregarPedidos === 'function') carregarPedidos();
     if (typeof carregarSugestoesInsumosCatalogo === 'function') carregarSugestoesInsumosCatalogo();
+    // Custo médio do filamento entra no custo dos produtos; só grava os produtos cujo preço mudou de fato
+    if (typeof registrarHistoricoPrecos === 'function') registrarHistoricoPrecos('Custo do filamento alterado');
 }
 
 // Cadastra um novo filamento (material + cor). Peso e preço entram depois, pelas compras.
@@ -493,6 +505,4 @@ window.abrirModalEditarFilamento = abrirModalEditarFilamento;
 window.fecharModalEditarFilamento = fecharModalEditarFilamento;
 window.salvarEdicaoFilamento = salvarEdicaoFilamento;
 
-document.addEventListener('DOMContentLoaded', () => {
-    carregarFilamentos();
-});
+// A carga inicial é feita por exibirApp() (auth.js), depois que a sessão é confirmada

@@ -127,10 +127,10 @@ function exibirApp(email) {
     if (appScreen) appScreen.classList.remove('hidden');
     if (userDisp) userDisp.innerText = email;
 
-    // Inicia o carregamento dos pedidos quando entra no app
-    if (typeof carregarPedidos === 'function') {
-        carregarPedidos();
-    }
+    // Carga inicial (só agora, com a sessão confirmada: antes dela o banco devolve tudo vazio).
+    // Pedidos e produtos juntos: o Kanban usa a foto do produto. Filamentos e parâmetros vêm junto com eles.
+    if (typeof carregarPedidos === 'function') carregarPedidos();
+    if (typeof carregarProdutos === 'function') carregarProdutos();
 
     if (typeof iniciarSincronizacaoTempoReal === 'function') {
         iniciarSincronizacaoTempoReal();
