@@ -13,11 +13,17 @@ let visaoFinanceiraAtual = 'competencia'; // 'competencia' ou 'caixa'
 let chartEvolucaoInstance = null;
 let chartCanaisInstance = null;
 
-const CATEGORIAS_DESPESA = ['Custo fixo', 'Impostos', 'Consumíveis', 'Ferramentas', 'Frete', 'Manutenção & Peças', 'Marketing', 'Outros', 'Equipamentos / Investimento'];
+// Categorias sugeridas para saídas. O usuário pode criar outras ("Outra..."): elas passam a aparecer na lista.
+const CATEGORIAS_DESPESA = ['Aluguel', 'Alimentação', 'Funcionários', 'Energia', 'Internet', 'Embalagens', 'Consumíveis', 'Frete',
+    'Marketing', 'Impostos', 'Ferramentas', 'Manutenção & Peças', 'Custo fixo', 'Outros', 'Equipamentos / Investimento'];
 // Investimento vira um bem da empresa: sai do caixa, mas não é gasto do mês na visão de vendas
 const CATEGORIA_INVESTIMENTO = 'Equipamentos / Investimento';
+// Pagamentos de compras de filamento (entrada + parcelas). Gerados pelo Estoque; não aparecem na lista de categorias
+// para lançar à mão. No Resumo: a visão de vendas usa a compra (filamento_compras) e a de caixa usa o que foi pago.
+const CATEGORIA_FILAMENTO = 'Compra de Filamento';
 const CORES_CATEGORIA = {
     'Equipamentos / Investimento': 'bg-purple-950/80 border-purple-700/60 text-purple-300',
+    'Compra de Filamento': 'bg-purple-950/80 border-purple-700/60 text-purple-300',
     'Ferramentas': 'bg-orange-950/80 border-orange-700/60 text-orange-300',
     'Custo fixo': 'bg-indigo-950/80 border-indigo-700/60 text-indigo-300',
     'Impostos': 'bg-rose-950/80 border-rose-700/60 text-rose-300',
@@ -42,7 +48,10 @@ const CONFIG_FINANCEIRA_PADRAO = {
     imposto_pct: 0,
     // Precificação: margem sobre o custo de produção usada quando o produto não tem a sua
     margem_padrao_pct: 100,
+    valor_hora_trabalho: 0,
     arredondar_90: true,
+    // % somada ao custo do filamento dos produtos para cobrir reimpressões (falha é custo do negócio)
+    perda_falha_pct: 0,
     // Site e WhatsApp: taxa da maquininha/gateway por forma de pagamento (somada à taxa do canal)
     taxas_pagamento: {
         'Pix': 0,
@@ -100,7 +109,7 @@ function hojeISO() {
 
 // Mês selecionado no filtro (AAAA-MM); preenche com o mês atual se vazio
 function mesSelecionadoFinancas() {
-    const inputMes = document.getElementById('filtro-financas-mes');
+    const inputMes = document.getElementById('filtro-financeiro-mes');
     if (inputMes && !inputMes.value) inputMes.value = hojeISO().slice(0, 7);
     return inputMes ? inputMes.value : hojeISO().slice(0, 7);
 }
@@ -276,14 +285,36 @@ function financeiroDoPedido(p, filamentos = (typeof listaFilamentosGlobal !== 'u
         }
     }
 
+    // Falhas de impressão (reimpressões): o material perdido é custo do próprio pedido, gravado
+    // pelo custo médio do dia da falha. Entra como item de filamento com "falha: true".
+    (Array.isArray(p.reimpressoes) ? p.reimpressoes : []).forEach(r => {
+        (r.itens || []).forEach(item => filamentoItens.push({
+            nome: item.nome || 'Filamento',
+            filamento_id: item.filamento_id,
+            peso_g: Number(item.peso_g) || 0,
+            custo_total: Number(item.custo_total) || 0,
+            gravado: true,
+            falha: true
+        }));
+    });
+    const falhas = filamentoItens.filter(i => i.falha).reduce((acc, i) => acc + i.custo_total, 0);
+
     const filamento = filamentoItens.reduce((acc, i) => acc + i.custo_total, 0);
-    const maquina = p.custo_maquina != null ? Number(p.custo_maquina) : estimado.custo_maquina;
+    // Máquina perdida nas falhas (tempo de impressão que foi para o lixo), gravada em cada reimpressão
+    const maquinaFalhas = (Array.isArray(p.reimpressoes) ? p.reimpressoes : [])
+        .reduce((acc, r) => acc + (Number(r.custo_maquina) || 0), 0);
+    const maquina = (p.custo_maquina != null ? Number(p.custo_maquina) : estimado.custo_maquina) + maquinaFalhas;
     const imposto = p.imposto_estimado != null ? Number(p.imposto_estimado) : estimado.imposto_estimado;
     const frete = Number(p.frete_pago || 0);
-    const lucro = bruto - taxa - imposto - filamento - maquina - frete;
+    // Seu trabalho manual (minutos do produto × valor da hora, Parâmetros): entra como custo da venda
+    const produtoDoPedido = (typeof listaProdutosGlobal !== 'undefined' && Array.isArray(listaProdutosGlobal) && p.produto)
+        ? listaProdutosGlobal.find(x => x.nome && x.nome.toLowerCase() === String(p.produto).toLowerCase()) : null;
+    const trabalho = produtoDoPedido ? custoTrabalhoProduto(produtoDoPedido) * qtd : 0;
+    const trabalhoMin = produtoDoPedido ? (Number(produtoDoPedido.trabalho_min) || 0) * qtd : 0;
+    const lucro = bruto - taxa - imposto - filamento - maquina - frete - trabalho;
 
     return {
-        bruto, taxa, taxaReal: temLiquido, imposto, filamento, filamentoItens, maquina, frete, lucro,
+        bruto, taxa, taxaReal: temLiquido, imposto, filamento, filamentoItens, falhas, maquina, maquinaFalhas, frete, trabalho, trabalhoMin, lucro,
         horas: (minutosDeImpressao(p.tempo_impressao) * qtd) / 60,
         valoresGravados: p.taxa_estimada != null || p.custo_maquina != null
     };
@@ -296,17 +327,47 @@ function financeiroDoPedido(p, filamentos = (typeof listaFilamentosGlobal !== 'u
 // máquina (horas × custo/hora) + embalagem e insumos. Sem custo médio cadastrado, usa R$ 0,09/g.
 const CUSTO_FILAMENTO_PADRAO_G = 0.09;
 
+// Filamentos de uma peça com os gramas de cada um: [{ filamento_id, filamento (ou null), gramas }].
+// Usa a lista gravada no produto (insumos_gramas); produto antigo sem ela divide o peso por igual entre os filamentos do texto.
+function insumosComGramas(produto, filamentos = (typeof listaFilamentosGlobal !== 'undefined' ? listaFilamentosGlobal : [])) {
+    const lista = Array.isArray(produto?.insumos_gramas) ? produto.insumos_gramas : null;
+    if (lista && lista.length) {
+        return lista.map(i => ({
+            filamento_id: i.filamento_id,
+            filamento: filamentos.find(f => String(f.id) === String(i.filamento_id)) || null,
+            gramas: Number(i.gramas) || 0
+        }));
+    }
+    const peso = Number(produto?.peso_gramas) || 0;
+    const carreteis = typeof resolverCarreteisDoInsumo === 'function' ? resolverCarreteisDoInsumo(produto?.insumo_padrao, filamentos) : [];
+    if (!carreteis.length) return peso > 0 ? [{ filamento_id: null, filamento: null, gramas: peso }] : [];
+    return carreteis.map(f => ({ filamento_id: f.id, filamento: f, gramas: peso / carreteis.length }));
+}
+
+// Custo do seu trabalho manual por peça (acabamento, pintura, embalagem): minutos × valor da hora (Parâmetros)
+function custoTrabalhoProduto(produto, cfg = configFinanceira) {
+    return ((Number(produto?.trabalho_min) || 0) / 60) * (Number(cfg.valor_hora_trabalho) || 0);
+}
+
 function custoProducaoProduto(produto, filamentos = (typeof listaFilamentosGlobal !== 'undefined' ? listaFilamentosGlobal : []), cfg = configFinanceira) {
-    const peso = Number(produto.peso_gramas) || 0;
-    const carreteis = typeof resolverCarreteisDoInsumo === 'function' ? resolverCarreteisDoInsumo(produto.insumo_padrao, filamentos) : [];
-    const custosG = carreteis.map(f => Number(f.custo_medio_g) > 0 ? Number(f.custo_medio_g) : CUSTO_FILAMENTO_PADRAO_G);
-    const custoG = custosG.length ? custosG.reduce((a, b) => a + b, 0) / custosG.length : CUSTO_FILAMENTO_PADRAO_G;
+    const insumos = insumosComGramas(produto, filamentos);
+    const custoGDe = (f) => (f && Number(f.custo_medio_g) > 0 ? Number(f.custo_medio_g) : CUSTO_FILAMENTO_PADRAO_G);
+    const peso = insumos.reduce((acc, i) => acc + i.gramas, 0) || Number(produto.peso_gramas) || 0;
+    // Cada filamento pelo custo médio dele (PETG, silk e PLA comum custam diferente)
+    const filamentoBase = insumos.reduce((acc, i) => acc + i.gramas * custoGDe(i.filamento), 0);
+    const custoG = peso > 0 ? filamentoBase / peso : CUSTO_FILAMENTO_PADRAO_G;
     const horas = minutosDeImpressao(produto.tempo_impressao) / 60;
 
-    const filamento = peso * custoG;
+    // Perda por falha: parte das impressões é refeita, então o material de cada peça custa um pouco mais
+    const perdaPct = Math.min(Math.max(Number(cfg.perda_falha_pct) || 0, 0), 50);
+    const perdaFalha = filamentoBase * (perdaPct / 100);
+    const filamento = filamentoBase + perdaFalha;
     const maquina = horas * custoHoraImpressao(cfg);
     const embalagem = Number(produto.custo_embalagem) || 0;
-    return { filamento, maquina, embalagem, total: filamento + maquina + embalagem, peso, custoG, horas, filamentoEstimado: carreteis.length === 0 };
+    const trabalho = custoTrabalhoProduto(produto, cfg);
+    return { filamento, filamentoBase, perdaFalha, perdaPct, maquina, embalagem, trabalho, trabalhoMin: Number(produto.trabalho_min) || 0,
+        total: filamento + maquina + embalagem + trabalho, peso, custoG, horas, insumos,
+        filamentoEstimado: !insumos.some(i => i.filamento) };
 }
 
 // % que sai do preço em cada canal: comissão + imposto (+ Pix nos canais próprios, que é a base deles)
@@ -456,12 +517,54 @@ function renderizarResumoFinanceiroPedido(pedido, elementoId = 'resumo-financeir
     if (!el || !pedido) return;
 
     const f = financeiroDoPedido(pedido);
+
+    // Brinde e teste não são venda: o painel mostra só quanto custou produzir
+    if (pedido.tipo === 'brinde' || pedido.tipo === 'teste' || pedido.tipo === 'estoque') {
+        const brinde = pedido.tipo === 'brinde';
+        const total = f.filamento + f.maquina + f.frete;
+        if (pedido.tipo === 'estoque') {
+            const qtd = parseInt(pedido.quantidade_unidades, 10) || 1;
+            const linhaE = (rotulo, valor, extra = '', cor = 'text-slate-300') => `
+                <div class="flex justify-between gap-2"><span class="text-slate-400">${rotulo}${extra ? ` <span class="text-[10px] text-slate-500">${extra}</span>` : ''}</span><span class="font-mono ${cor}">${valor}</span></div>`;
+            el.innerHTML = `
+                ${f.filamentoItens.filter(i => !i.falha && (Number(i.peso_g) > 0 || Number(i.custo_total) > 0)).map(i => linhaE(`Filamento: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`)).join('')}
+                ${f.filamentoItens.filter(i => i.falha).map(i => linhaE(`🔁 perdido em falha: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`, 'text-amber-300')).join('')}
+                ${linhaE('Máquina (energia + depreciação)', moedaBR(f.maquina - f.maquinaFalhas), `${f.horas.toFixed(1)} h`)}
+                ${f.maquinaFalhas > 0 ? linhaE('🔁 Máquina perdida em falhas', moedaBR(f.maquinaFalhas), '', 'text-amber-300') : ''}
+                <div class="flex justify-between gap-2 pt-1 border-t border-slate-800 font-bold">
+                    <span class="text-slate-200">(=) Custo do lote</span>
+                    <span class="font-mono text-emerald-300">${moedaBR(total)}</span>
+                </div>
+                <div class="flex justify-between gap-2"><span class="text-slate-400">Custo por peça</span><span class="font-mono text-slate-200">${moedaBR(total / qtd)}</span></div>
+                <p class="text-[10px] text-slate-500 leading-relaxed pt-1 border-t border-slate-800/80">
+                    Lote de estoque não é venda nem perda: as ${qtd} peça(s) ficam prontas para vender. Cada venda que usar uma delas leva este custo por peça, então o lucro da venda fica certo sem gastar filamento de novo.
+                </p>`;
+            return;
+        }
+        const item = (rotulo, valor, extra = '', cor = 'text-slate-300') => `
+            <div class="flex justify-between gap-2"><span class="text-slate-400">${rotulo}${extra ? ` <span class="text-[10px] text-slate-500">${extra}</span>` : ''}</span><span class="font-mono ${cor}">${valor}</span></div>`;
+        el.innerHTML = `
+            ${f.filamentoItens.filter(i => !i.falha && (Number(i.peso_g) > 0 || Number(i.custo_total) > 0)).map(i => item(`Filamento: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`)).join('') || item(Number(pedido.unidades_pronta_entrega) > 0 ? 'Atendido com peça pronta do estoque' : 'Filamento', moedaBR(0))}
+            ${f.filamentoItens.filter(i => i.falha).map(i => item(`🔁 perdido em falha: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`, 'text-amber-300')).join('')}
+            ${item('Máquina (energia + depreciação)', moedaBR(f.maquina - f.maquinaFalhas), `${f.horas.toFixed(1)} h`)}
+            ${f.maquinaFalhas > 0 ? item('🔁 Máquina perdida em falhas', moedaBR(f.maquinaFalhas), '', 'text-amber-300') : ''}
+            ${brinde ? item('Frete pago', f.frete > 0 ? moedaBR(f.frete) : '<span class="text-slate-500">informado no envio</span>') : ''}
+            <div class="flex justify-between gap-2 pt-1 border-t border-slate-800 font-bold">
+                <span class="text-slate-200">(=) Custo ${brinde ? 'do brinde' : 'do teste'}</span>
+                <span class="font-mono text-amber-300">${moedaBR(total)}</span>
+            </div>
+            <p class="text-[10px] text-slate-500 leading-relaxed pt-1 border-t border-slate-800/80">
+                ${brinde ? 'Brinde' : 'Teste'} não é venda: não entra no faturamento nem no lucro. O filamento sai do carretel normalmente, e o custo aparece no Resumo Financeiro, no quadro "Brindes e testes", para você acompanhar quanto investe${brinde ? ' em brindes' : ' em testes'}.
+            </p>
+        `;
+        return;
+    }
+
     const margem = f.bruto > 0 ? (f.lucro / f.bruto) * 100 : 0;
     // O material já foi pago na compra do rolo: o que volta para cobri-lo é retorno do
     // investimento, não lucro. Retorno = lucro + material; lucro é o que sobra além disso.
     const material = f.filamentoItens.reduce((acc, i) => acc + Number(i.custo_total || 0), 0);
     const retorno = f.lucro + material;
-    const sobreMaterial = material > 0 ? (f.lucro / material) * 100 : null;
 
     const linha = (rotulo, valor, extra = '', cor = 'text-red-300') => `
         <div class="flex justify-between gap-2"><span class="text-slate-400">${rotulo}${extra ? ` <span class="text-[10px] text-slate-500">${extra}</span>` : ''}</span><span class="font-mono ${cor}">${valor}</span></div>`;
@@ -479,19 +582,23 @@ function renderizarResumoFinanceiroPedido(pedido, elementoId = 'resumo-financeir
             <span class="font-mono text-emerald-300">${moedaBR(f.bruto - f.taxa)}</span>
         </div>
         ${f.imposto > 0 ? linha('(-) Imposto', '- ' + moedaBR(f.imposto)) : ''}
-        ${linha('(-) Máquina (energia + depreciação)', '- ' + moedaBR(f.maquina), `${f.horas.toFixed(1)} h`)}
+        ${linha('(-) Máquina (energia + depreciação)', '- ' + moedaBR(f.maquina - f.maquinaFalhas), Number(pedido.unidades_pronta_entrega) > 0 ? `${pedido.unidades_pronta_entrega} peça(s) pronta(s) com o custo do lote` : `${f.horas.toFixed(1)} h`)}
+        ${f.maquinaFalhas > 0 ? linha('(-) 🔁 Máquina perdida em falhas', '- ' + moedaBR(f.maquinaFalhas), 'tempo de impressão perdido', 'text-amber-300') : ''}
         ${f.frete > 0 ? linha('(-) Frete pago', '- ' + moedaBR(f.frete)) : ''}
+        ${f.trabalho > 0 ? linha('(-) Seu trabalho', '- ' + moedaBR(f.trabalho), `${Math.round(f.trabalhoMin)} min × ${moedaBR(Number(configFinanceira.valor_hora_trabalho) || 0)}/h`) : ''}
         <div class="flex justify-between gap-2 pt-1 border-t border-slate-800 font-semibold">
             <span class="text-slate-200">(=) Retorno do pedido</span>
             <span class="font-mono text-emerald-300">${moedaBR(retorno)}</span>
         </div>
-        ${f.filamentoItens.map(i => sublinha(`repõe o material: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`)).join('')}
+        ${f.filamentoItens.filter(i => !i.falha && (Number(i.peso_g) > 0 || Number(i.custo_total) > 0)).map(i => sublinha(`repõe o material: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`)).join('')}
+        ${Number(pedido.unidades_pronta_entrega) > 0 && !f.filamentoItens.some(i => !i.falha && Number(i.peso_g) > 0) ? sublinha('Atendido com peça pronta do estoque', '', '') : ''}
+        ${f.filamentoItens.filter(i => i.falha).map(i => sublinha(`🔁 perdido em falha: ${escaparHtml(i.nome)}`, moedaBR(i.custo_total), `${Math.round(i.peso_g)}g`, 'text-amber-300')).join('')}
         <div class="flex justify-between gap-2 pl-3 font-bold">
             <span class="text-slate-200">↳ Lucro real</span>
             <span class="font-mono ${f.lucro >= 0 ? 'text-emerald-400' : 'text-red-400'}">${moedaBR(f.lucro)}</span>
         </div>
         <div class="text-right text-[10px] text-slate-500">
-            ${margem.toFixed(1)}% da venda${sobreMaterial !== null ? ` · ${sobreMaterial.toFixed(0)}% sobre o material` : ''}
+            o lucro é ${margem.toFixed(0)}% do preço${material > 0.004 ? ` · o material custou ${moedaBR(material)}: você cobrou ${(f.bruto / material).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}× isso` : ''}
         </div>
         <p class="text-[10px] text-slate-500 leading-relaxed pt-1 border-t border-slate-800/80">
             O material foi pago na compra do rolo: a parte que repõe o material é o seu dinheiro voltando, para comprar o próximo. O lucro real é o que sobra além disso.
@@ -511,12 +618,18 @@ async function abrirModalConfiguracoes() {
     set('cfg-taxa-ml-pct', t['Mercado Livre'].pct); set('cfg-taxa-ml-fixa', t['Mercado Livre'].fixa);
     set('cfg-taxa-site-pct', t['Site'].pct); set('cfg-taxa-site-fixa', t['Site'].fixa);
     set('cfg-taxa-wts-pct', t['WhatsApp'].pct); set('cfg-taxa-wts-fixa', t['WhatsApp'].fixa);
+    set('cfg-dias-shopee', t['Shopee'].dias_repasse ?? ''); set('cfg-dias-ml', t['Mercado Livre'].dias_repasse ?? '');
+    set('cfg-dias-site', t['Site'].dias_repasse ?? ''); set('cfg-dias-wts', t['WhatsApp'].dias_repasse ?? '');
+    atualizarAvisoTarifaFixa();
     set('cfg-potencia', configFinanceira.potencia_media_w);
     set('cfg-tarifa-kwh', configFinanceira.tarifa_kwh);
     set('cfg-depreciacao', configFinanceira.depreciacao_hora);
     set('cfg-imposto-pct', configFinanceira.imposto_pct);
     set('cfg-margem-padrao', configFinanceira.margem_padrao_pct ?? 100);
+    set('cfg-valor-hora-trabalho', Number(configFinanceira.valor_hora_trabalho) > 0 ? configFinanceira.valor_hora_trabalho : '');
     document.getElementById('cfg-arredondar-90').checked = configFinanceira.arredondar_90 !== false;
+    set('cfg-perda-falha', Number(configFinanceira.perda_falha_pct) || 0);
+    mostrarTaxaRealDeFalha();
 
     const pag = configFinanceira.taxas_pagamento;
     set('cfg-pag-pix', pag['Pix']);
@@ -533,6 +646,38 @@ async function abrirModalConfiguracoes() {
     document.getElementById('modal-configuracoes')?.classList.remove('hidden');
 }
 
+// Taxa real de falha ao lado do campo: gramas perdidas em reimpressões ÷ gramas dos pedidos (últimos 90 dias)
+const DIAS_TAXA_REAL_FALHA = 90;
+async function mostrarTaxaRealDeFalha() {
+    const el = document.getElementById('cfg-perda-falha-real');
+    if (!el) return;
+    el.textContent = 'Calculando sua taxa real…';
+    try {
+        const client = obterSupabaseClient();
+        const inicio = new Date();
+        inicio.setDate(inicio.getDate() - (DIAS_TAXA_REAL_FALHA - 1));
+        const inicioISO = `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, '0')}-${String(inicio.getDate()).padStart(2, '0')}`;
+        const { data, error } = await client.from('pedidos').select('peso_consumido_g, reimpressoes').gte('data_pedido', inicioISO);
+        if (error) throw error;
+
+        const impresso = (data || []).reduce((acc, p) => acc + (Number(p.peso_consumido_g) || 0), 0);
+        const perdido = (data || []).reduce((acc, p) => acc + (Array.isArray(p.reimpressoes) ? p.reimpressoes : [])
+            .reduce((s, r) => s + (Number(r.peso_g) || 0), 0), 0);
+        if (!(impresso > 0)) {
+            el.textContent = `Ainda não há pedidos nos últimos ${DIAS_TAXA_REAL_FALHA} dias para calcular a sua taxa real.`;
+            return;
+        }
+        const pct = Math.round((perdido / impresso) * 1000) / 10;
+        const g = (v) => `${Math.round(v).toLocaleString('pt-BR')}g`;
+        el.innerHTML = `Sua taxa real: <strong class="${pct > 0 ? 'text-amber-300' : 'text-emerald-300'}">${pct.toLocaleString('pt-BR')}%</strong>
+            <span class="block">${perdido > 0 ? `${g(perdido)} perdidos em falhas` : 'nenhuma falha registrada'} · ${g(impresso)} impressos nos últimos ${DIAS_TAXA_REAL_FALHA} dias</span>
+            ${pct > 0 ? `<button type="button" onclick="document.getElementById('cfg-perda-falha').value='${Math.ceil(pct * 2) / 2}'" class="text-indigo-400 hover:text-indigo-300 font-semibold">usar ${(Math.ceil(pct * 2) / 2).toLocaleString('pt-BR')}%</button>` : ''}`;
+    } catch (err) {
+        el.textContent = 'Não foi possível calcular a taxa real agora.';
+        console.error('Erro ao calcular taxa real de falha:', err);
+    }
+}
+
 function fecharModalConfiguracoes() {
     document.getElementById('modal-configuracoes')?.classList.add('hidden');
 }
@@ -541,17 +686,19 @@ function lerFormularioConfiguracoes() {
     const num = (id) => parseFloat(document.getElementById(id)?.value) || 0;
     return {
         taxas_canais: {
-            'Shopee': { pct: num('cfg-taxa-shopee-pct'), fixa: num('cfg-taxa-shopee-fixa') },
-            'Mercado Livre': { pct: num('cfg-taxa-ml-pct'), fixa: num('cfg-taxa-ml-fixa') },
-            'Site': { pct: num('cfg-taxa-site-pct'), fixa: num('cfg-taxa-site-fixa') },
-            'WhatsApp': { pct: num('cfg-taxa-wts-pct'), fixa: num('cfg-taxa-wts-fixa') }
+            'Shopee': { pct: num('cfg-taxa-shopee-pct'), fixa: num('cfg-taxa-shopee-fixa'), dias_repasse: num('cfg-dias-shopee') },
+            'Mercado Livre': { pct: num('cfg-taxa-ml-pct'), fixa: num('cfg-taxa-ml-fixa'), dias_repasse: num('cfg-dias-ml') },
+            'Site': { pct: num('cfg-taxa-site-pct'), fixa: num('cfg-taxa-site-fixa'), dias_repasse: num('cfg-dias-site') },
+            'WhatsApp': { pct: num('cfg-taxa-wts-pct'), fixa: num('cfg-taxa-wts-fixa'), dias_repasse: num('cfg-dias-wts') }
         },
         potencia_media_w: num('cfg-potencia'),
         tarifa_kwh: num('cfg-tarifa-kwh'),
         depreciacao_hora: num('cfg-depreciacao'),
         imposto_pct: num('cfg-imposto-pct'),
         margem_padrao_pct: num('cfg-margem-padrao'),
+        valor_hora_trabalho: num('cfg-valor-hora-trabalho'),
         arredondar_90: !!document.getElementById('cfg-arredondar-90')?.checked,
+        perda_falha_pct: Math.min(Math.max(num('cfg-perda-falha'), 0), 50),
         taxas_pagamento: {
             'Pix': num('cfg-pag-pix'),
             'Dinheiro': 0,
@@ -606,9 +753,9 @@ async function salvarConfiguracoes(e) {
 }
 
 // Pedidos ainda não pagos passam a usar os parâmetros novos (taxa do canal + forma de pagamento, imposto,
-// custo de máquina). Pedidos em "Pagamento Recebido" ficam como estão: são o histórico.
+// custo de máquina). Pedidos já recebidos (pagamento marcado no Financeiro) ficam como estão: são o histórico.
 async function recalcularPedidosEmAndamento(client) {
-    const { data: pedidos, error } = await client.from('pedidos').select('*').neq('status', 'Pagamento Recebido');
+    const { data: pedidos, error } = await client.from('pedidos').select('*').neq('status_pagamento', 'Pago');
     if (error) throw error;
 
     const mudancas = (pedidos || []).map(p => {
@@ -659,7 +806,7 @@ function alternarVisaoFinanceira(visao) {
 // ==========================================
 // CÁLCULOS DRE, CARDS E GRÁFICOS
 // ==========================================
-async function carregarDadosFinanceiros() {
+async function carregarAnaliseFinanceira() {
     const anoMes = mesSelecionadoFinancas();
     const [anoSel, mesSel] = anoMes.split('-');
     const noMesSelecionado = (dataValor) => {
@@ -680,19 +827,29 @@ async function carregarDadosFinanceiros() {
             { data: pedidos, error: errPedidos },
             { data: filamentos, error: errFilamentos },
             { data: comprasFilamento, error: errCompras },
-            despesasMes
+            despesasMesTodas,
+            { data: ajustesMes, error: errAjustes }
         ] = await Promise.all([
             client.from('pedidos').select('*'),
             client.from('filamentos').select('*'),
             client.from('filamento_compras').select('*').order('data_compra', { ascending: true }),
-            carregarDespesasDoMes(anoMes)
+            carregarDespesasDoMes(anoMes),
+            client.from('filamento_ajustes').select('*').gte('data', `${anoMes}-01`).lte('data', ultimoDiaDoMes(anoMes))
         ]);
 
         if (errPedidos) throw errPedidos;
         if (errFilamentos) console.warn('Aviso estoque filamentos:', errFilamentos.message);
         if (errCompras) console.warn('Aviso compras de filamento:', errCompras.message);
+        if (errAjustes) console.warn('Aviso ajustes de filamento:', errAjustes.message);
+        // Pagamentos de compra de filamento ficam fora daqui: na visão de vendas o filamento entra pela compra
+        // (filamento_compras); na de caixa, pelas parcelas pagas (renderizarVisaoCaixa)
+        const despesasMes = (despesasMesTodas || []).filter(d => d.categoria !== CATEGORIA_FILAMENTO);
 
-        const todosPedidos = pedidos || [];
+        // Brindes e testes não são venda: ficam fora de faturamento, lucro, DRE, caixa e gráficos
+        // Lote de estoque também não é venda: o custo dele vira custo das vendas que usarem as peças
+        const ehPedidoEspecial = (p) => p && ['brinde', 'teste', 'estoque'].includes(p.tipo);
+        const todosPedidos = (pedidos || []).filter(p => !ehPedidoEspecial(p));
+        const pedidosEspeciais = (pedidos || []).filter(ehPedidoEspecial);
         const listaFilamentos = filamentos || [];
         const mapaFilamentoPorId = {};
         listaFilamentos.forEach(f => { if (f && f.id) mapaFilamentoPorId[f.id] = f; });
@@ -769,7 +926,8 @@ async function carregarDadosFinanceiros() {
         const agruparPorCategoria = (lista) => {
             const grupos = {};
             CATEGORIAS_DESPESA.forEach(c => { grupos[c] = []; });
-            lista.forEach(d => grupos[CATEGORIAS_DESPESA.includes(d.categoria) ? d.categoria : 'Outros'].push(d));
+            // Categorias criadas pelo usuário ganham o próprio grupo
+            lista.forEach(d => { const c = d.categoria || 'Outros'; (grupos[c] = grupos[c] || []).push(d); });
             return grupos;
         };
         const somar = (lista) => lista.reduce((acc, d) => acc + Number(d.valor || 0), 0);
@@ -799,9 +957,31 @@ async function carregarDadosFinanceiros() {
             qtdPendentes: despesasGerais.filter(d => !d.pago && Number(d.valor) > 0).length
         });
 
+        // Brindes e testes do mês (pela data de criação) e ajustes de estoque: quadro informativo
+        const especiais = {
+            brinde: { qtd: 0, unidades: 0, peso: 0, custo: 0, frete: 0 },
+            teste: { qtd: 0, unidades: 0, peso: 0, custo: 0, frete: 0 },
+            estoque: { qtd: 0, unidades: 0, peso: 0, custo: 0, frete: 0 }
+        };
+        pedidosEspeciais.filter(p => noMesSelecionado(p.data_pedido || p.created_at)).forEach(p => {
+            const fin = financeiroDoPedido(p, listaFilamentos);
+            const alvo = especiais[p.tipo];
+            alvo.qtd += 1;
+            alvo.unidades += parseInt(p.quantidade_unidades, 10) || 1;
+            alvo.peso += fin.filamentoItens.reduce((acc, i) => acc + i.peso_g, 0);
+            alvo.custo += fin.filamento + fin.maquina + fin.frete;
+            alvo.frete += fin.frete;
+        });
+        renderizarPainelBrindesTestes(especiais, ajustesMes || []);
+
+        // Frete de brinde é dinheiro que saiu da conta: entra no caixa pela data do envio
+        const fretesBrindesMes = pedidosEspeciais
+            .filter(p => p.tipo === 'brinde' && Number(p.frete_pago) > 0 && noMesSelecionado(p.data_envio || p.data_pedido))
+            .map(p => ({ texto: `Brinde ${p.numero_tipo || ''}${p.cliente ? ` · ${p.cliente}` : ''}`, valor: Number(p.frete_pago), data: p.data_envio }));
+
         if (visaoFinanceiraAtual === 'caixa') {
             await renderizarVisaoCaixa({
-                client, anoMes, todosPedidos, pedidosRecebidos: pedidosFiltrados, listaFilamentos,
+                client, anoMes, todosPedidos, pedidosRecebidos: pedidosFiltrados, listaFilamentos, fretesBrindesMes,
                 tot, totalInvestimentoEstoqueMes, listaCarreteisCompradosMes, agruparPorCategoria, somar, setTexto, pintarResultado
             });
         } else {
@@ -928,27 +1108,28 @@ function renderizarDRE(dados) {
             titulo: '(-) Frete', valor: tot.frete + somaCategoria('Frete'), ocultarSeZero: true,
             detalhes: (tot.frete > 0 ? detalhe('Frete pago nos pedidos', tot.frete) : '') + detalhesDespesas('Frete', tot.frete === 0)
         },
-        { titulo: '(-) Consumíveis e Insumos Extras', valor: somaCategoria('Consumíveis'), detalhes: detalhesDespesas('Consumíveis') },
-        { titulo: '(-) Ferramentas', valor: somaCategoria('Ferramentas'), ocultarSeZero: true, detalhes: detalhesDespesas('Ferramentas') },
-        { titulo: '(-) Manutenção & Peças', valor: somaCategoria('Manutenção & Peças'), detalhes: detalhesDespesas('Manutenção & Peças') },
-        { titulo: '(-) Custos Fixos', valor: somaCategoria('Custo fixo'), detalhes: detalhesDespesas('Custo fixo') },
-        { titulo: '(-) Marketing', valor: somaCategoria('Marketing'), ocultarSeZero: true, detalhes: detalhesDespesas('Marketing') },
-        { titulo: '(-) Outras Despesas', valor: somaCategoria('Outros'), ocultarSeZero: true, detalhes: detalhesDespesas('Outros') }
+        // Demais despesas do mês, uma linha por categoria que teve lançamento (inclusive as criadas pelo usuário)
+        ...Object.keys(despesasPorCategoria)
+            .filter(cat => !['Impostos', 'Frete', CATEGORIA_INVESTIMENTO, CATEGORIA_FILAMENTO].includes(cat))
+            .map(cat => ({ titulo: `(-) ${escaparHtml(cat)}`, valor: somaCategoria(cat), ocultarSeZero: true, detalhes: detalhesDespesas(cat) }))
+            .sort((a, b) => b.valor - a.valor)
     ]);
 
     definirCabecalhoResultado(
-        '<span>📋</span> Demonstrativo do Resultado (DRE)',
-        '(=) LUCRO LÍQUIDO REAL',
+        '<span>📋</span> De onde vem o lucro do mês',
+        '(=) LUCRO DO MÊS',
         dados.lucroLiquido,
         `(${dados.margemLiquida.toFixed(1)}%)`,
-        'Mostra se o mês deu lucro. Compras de filamento e de equipamentos não entram como gasto: viram bens da empresa (card "Investimentos"). O filamento vira custo quando é usado num pedido, e o desgaste das máquinas entra pela depreciação por hora.'
+        'Mostra se o mês deu lucro. Compras de filamento e de equipamentos não entram como gasto: viram bens da empresa (investimentos). O filamento vira custo quando é usado num pedido, e o desgaste das máquinas entra pela depreciação por hora.'
     );
 }
 
 // ---------- VISÃO DE CAIXA: "quanto dinheiro entrou e saiu da conta?" ----------
 async function renderizarVisaoCaixa(ctx) {
-    const { client, anoMes, todosPedidos, pedidosRecebidos, listaFilamentos, tot, totalInvestimentoEstoqueMes,
-            listaCarreteisCompradosMes, agruparPorCategoria, somar, setTexto, pintarResultado } = ctx;
+    const { client, anoMes, todosPedidos, pedidosRecebidos, listaFilamentos, tot,
+            agruparPorCategoria, somar, setTexto, pintarResultado } = ctx;
+    const fretesBrindesMes = ctx.fretesBrindesMes || [];
+    const totalFreteBrindes = fretesBrindesMes.reduce((acc, f) => acc + f.valor, 0);
     const fimMes = ultimoDiaDoMes(anoMes);
 
     // Despesas pagas no mês (pela data do pagamento) e todas as pendentes até o fim do mês
@@ -959,8 +1140,14 @@ async function renderizarVisaoCaixa(ctx) {
     if (errPagas) throw errPagas;
     if (errPendentes) throw errPendentes;
 
-    const pagasPorCategoria = agruparPorCategoria((pagasNoMes || []).filter(d => Number(d.valor) > 0));
-    const totalDespesasPagas = somar(pagasNoMes || []);
+    // Filamento no caixa = o que foi PAGO no mês (entrada e parcelas de compras de filamento), não o valor da compra
+    const pagasFilamento = (pagasNoMes || []).filter(d => d.categoria === CATEGORIA_FILAMENTO && Number(d.valor) > 0);
+    const pagasOutras = (pagasNoMes || []).filter(d => d.categoria !== CATEGORIA_FILAMENTO);
+    const totalInvestimentoEstoqueMes = somar(pagasFilamento);
+    const listaCarreteisCompradosMes = pagasFilamento.map(d => ({ nome: d.descricao, preco: Number(d.valor) }));
+
+    const pagasPorCategoria = agruparPorCategoria(pagasOutras.filter(d => Number(d.valor) > 0));
+    const totalDespesasPagas = somar(pagasOutras);
 
     // Entradas: o que caiu na conta (valor real informado ou estimativa sem a taxa).
     // Crédito mês a mês não entra de uma vez: entra cada parcela no mês da sua data, independente da etapa.
@@ -988,7 +1175,7 @@ async function renderizarVisaoCaixa(ctx) {
     const listaPendentes = (pendentes || []).filter(d => Number(d.valor) > 0);
     const aPagar = somar(listaPendentes);
 
-    const totalSaidas = totalInvestimentoEstoqueMes + totalDespesasPagas + tot.frete;
+    const totalSaidas = totalInvestimentoEstoqueMes + totalDespesasPagas + tot.frete + totalFreteBrindes;
     const saldo = totalEntradas - totalSaidas;
 
     // Cards
@@ -1038,15 +1225,19 @@ async function renderizarVisaoCaixa(ctx) {
                 : vazio('Nenhum pedido recebido neste mês')
         },
         {
-            titulo: '(-) Compras de Filamento', valor: totalInvestimentoEstoqueMes,
+            titulo: '(-) Filamento pago (compras à vista, entradas e parcelas)', valor: totalInvestimentoEstoqueMes,
             detalhes: listaCarreteisCompradosMes.length
                 ? listaCarreteisCompradosMes.map(c => detalhe(escaparHtml(c.nome), c.preco)).join('')
-                : vazio('Nenhuma compra de filamento neste mês')
+                : vazio('Nenhum pagamento de filamento neste mês')
         },
         ...linhasDespesasPagas,
         {
             titulo: '(-) Frete pago nos pedidos', valor: tot.frete, ocultarSeZero: true,
             detalhes: detalhe('Frete dos pedidos recebidos no mês', tot.frete)
+        },
+        {
+            titulo: '(-) Frete de brindes', valor: totalFreteBrindes, ocultarSeZero: true,
+            detalhes: fretesBrindesMes.map(f => detalhe(`🎁 ${escaparHtml(f.texto)} <span class="text-slate-500">${dataCurta(f.data)}</span>`, f.valor)).join('')
         },
         ...(linhasDespesasPagas.length === 0 ? [{ titulo: '(-) Despesas pagas', valor: 0, detalhes: vazio('Nenhuma despesa paga neste mês') }] : [])
     ]);
@@ -1083,6 +1274,52 @@ function renderizarPainelOrigens(o) {
         linha('🛠️', 'Manutenção & peças', o.manutencao, 'Manut. Impressoras', 'manutencao', 'text-amber-300'),
         linha('📦', 'Equipamentos / investimentos', o.equipamentos, 'Despesas & Investimentos', 'despesas', 'text-purple-300'),
         linha('💸', 'Despesas gerais', o.despesas, o.qtdPendentes ? `${o.qtdPendentes} pendente(s): ${moedaBR(o.pendentes)} · Despesas & Investimentos` : 'Tudo pago no mês · Despesas & Investimentos', 'despesas', 'text-rose-300')
+    ].join('');
+}
+
+// ---------- Brindes, testes e perdas do mês (informativo: não entra no lucro) ----------
+// especiais = { brinde: { qtd, peso, custo, frete }, teste: {...} }; ajustes = linhas de filamento_ajustes do mês
+function renderizarPainelBrindesTestes(especiais, ajustes) {
+    const el = document.getElementById('painel-brindes-testes');
+    if (!el) return;
+    const gramas = (g) => `${Math.round(g).toLocaleString('pt-BR')}g`;
+    const sinalG = (g) => `${g > 0 ? '+' : g < 0 ? '−' : ''}${gramas(Math.abs(g))}`;
+
+    // Perda e "carretel acabou" são material que sumiu; a pesagem pode corrigir para mais ou para menos
+    const perdas = ajustes.filter(a => a.tipo !== 'pesagem');
+    const pesagens = ajustes.filter(a => a.tipo === 'pesagem');
+    const somaG = (lista) => lista.reduce((acc, a) => acc + Number(a.delta_g || 0), 0);
+    const somaR = (lista) => lista.reduce((acc, a) => acc + Number(a.delta_g || 0) * Number(a.custo_g || 0), 0);
+    const ajusteG = somaG(ajustes);
+    const ajusteR = -somaR(ajustes); // positivo = custo (material a menos)
+
+    const linha = (icone, titulo, sub, valor, cor) => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/50 border border-slate-800">
+            <div class="min-w-0">
+                <div class="text-xs font-semibold text-slate-200">${icone} ${titulo}</div>
+                <div class="text-[10px] text-slate-500">${sub}</div>
+            </div>
+            <div class="font-mono font-bold text-xs ${cor} shrink-0">${valor}</div>
+        </div>`;
+
+    const { brinde, teste, estoque } = especiais;
+    const subAjustes = [
+        perdas.length ? `perdas ${sinalG(somaG(perdas))}` : '',
+        pesagens.length ? `pesagens ${sinalG(somaG(pesagens))}` : ''
+    ].filter(Boolean).join(' · ');
+    const total = brinde.custo + teste.custo + ajusteR;
+
+    el.innerHTML = [
+        linha('🎁', 'Brindes', brinde.qtd ? `${brinde.qtd} brinde(s) · ${gramas(brinde.peso)}${brinde.frete > 0 ? ` · frete ${moedaBR(brinde.frete)}` : ''}` : 'Nenhum brinde neste mês', moedaBR(brinde.custo), 'text-pink-300'),
+        linha('🧪', 'Testes', teste.qtd ? `${teste.qtd} teste(s) · ${gramas(teste.peso)}` : 'Nenhum teste neste mês', moedaBR(teste.custo), 'text-cyan-300'),
+        linha('⚖️', 'Ajustes de estoque', ajustes.length ? `${ajustes.length} ajuste(s) · ${subAjustes} · saldo ${sinalG(ajusteG)}` : 'Nenhum ajuste neste mês', `${ajusteR < 0 ? '+ ' : ''}${moedaBR(Math.abs(ajusteR))}`, ajusteR > 0 ? 'text-amber-300' : 'text-emerald-300'),
+        `<div class="flex justify-between items-center px-1 pt-1 text-[11px] font-bold">
+            <span class="text-slate-300">Total fora das vendas</span>
+            <span class="font-mono ${total > 0 ? 'text-amber-300' : 'text-slate-400'}">${moedaBR(total)}</span>
+        </div>
+        <p class="text-[10px] text-slate-500 leading-relaxed px-1">Brindes e testes: filamento + máquina${brinde.frete > 0 ? ' + frete' : ''}. Ajustes: material que sumiu (perda, carretel que acabou antes) ou que sobrou na pesagem.</p>`,
+        // Peças prontas não são perda: ficam guardadas e o custo entra nas vendas que as usarem
+        estoque.qtd ? `<div class="pt-1 border-t border-slate-800/80">${linha('📦', 'Produzido para estoque', `${estoque.qtd} lote(s) · ${estoque.unidades} peça(s) · vira custo quando vender`, moedaBR(estoque.custo), 'text-emerald-300')}</div>` : ''
     ].join('');
 }
 
@@ -1253,7 +1490,7 @@ function renderizarGraficos(todosPedidos, contagemCanais, anoSel) {
 if (typeof window !== 'undefined') {
     window.toggleAccordion = toggleAccordion;
     window.inicializarModuloFinancas = inicializarModuloFinancas;
-    window.carregarDadosFinanceiros = carregarDadosFinanceiros;
+    window.carregarAnaliseFinanceira = carregarAnaliseFinanceira;
     window.alternarVisaoFinanceira = alternarVisaoFinanceira;
 
     // Configurações
@@ -1262,4 +1499,17 @@ if (typeof window !== 'undefined') {
     window.salvarConfiguracoes = salvarConfiguracoes;
     window.atualizarPreviaCustoHora = atualizarPreviaCustoHora;
     // Despesas e custos fixos são exportados por despesas.js
+}
+
+// Aviso nos Parâmetros: marketplace com tarifa fixa zerada (as plataformas cobram um valor fixo por item nos
+// produtos mais baratos). Não traz valores prontos: as regras mudam, o usuário confere no painel do vendedor.
+function atualizarAvisoTarifaFixa() {
+    const el = document.getElementById('cfg-aviso-tarifa-fixa');
+    if (!el) return;
+    const zerados = [['Shopee', 'cfg-taxa-shopee-fixa'], ['Mercado Livre', 'cfg-taxa-ml-fixa']]
+        .filter(([, id]) => !(parseFloat(document.getElementById(id)?.value) > 0)).map(([nome]) => nome);
+    el.classList.toggle('hidden', !zerados.length);
+    el.innerHTML = zerados.length
+        ? `⚠ Tarifa fixa zerada: <strong>${zerados.join(' e ')}</strong>. As plataformas cobram um valor fixo por item em produtos mais baratos. Confira no painel do vendedor e preencha, senão produtos baratos podem parecer lucrativos e dar prejuízo.`
+        : '';
 }

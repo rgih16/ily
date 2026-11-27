@@ -89,6 +89,11 @@ function aplicarTema(tema) {
     document.documentElement.classList.toggle('tema-claro', tema === 'claro');
     try { localStorage.setItem(TEMA_STORAGE_KEY, tema); } catch (e) { /* navegador sem storage: segue só nesta sessão */ }
     if (typeof atualizarItemMenuTema === 'function') atualizarItemMenuTema();
+    // Gráficos do Financeiro são desenhados em canvas com as cores do tema: redesenha para acompanhar a troca
+    try {
+        if (typeof renderizarGraficosDoMes === 'function') renderizarGraficosDoMes();
+        if (typeof renderizarGraficoFinanceiro === 'function') renderizarGraficoFinanceiro();
+    } catch (e) { /* Financeiro ainda não carregado */ }
 }
 
 // Cor atual de um tom da paleta, para quem desenha fora do CSS (gráficos)

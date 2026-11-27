@@ -99,6 +99,9 @@ async function fazerLogin(event) {
 }
 
 async function fazerLogout() {
+    // Ao entrar de novo, começa na Gestão de Pedidos
+    try { sessionStorage.removeItem('ilumy_aba_atual'); } catch (_) {}
+
     if (typeof pararSincronizacaoTempoReal === 'function') {
         await pararSincronizacaoTempoReal();
     }
@@ -136,6 +139,13 @@ function exibirApp(email) {
         iniciarSincronizacaoTempoReal();
     }
 
+    // Refresh (F5): volta para a aba em que estava. Pelo botão do menu, para carregar os dados dela também.
+    let abaSalva = null;
+    try { abaSalva = sessionStorage.getItem('ilumy_aba_atual'); } catch (_) {}
+    if (abaSalva === 'despesas' || abaSalva === 'financas') abaSalva = 'financeiro'; // abas antigas viraram uma só
+    if (abaSalva && abaSalva !== 'pedidos') document.getElementById(`nav-${abaSalva}`)?.click();
+    else if (typeof trocarAba === 'function') trocarAba('pedidos'); // login depois de sair: começa nos Pedidos
+
     aplicarTemaDoUsuario();
 }
 
@@ -165,10 +175,7 @@ async function alternarTema() {
     document.getElementById('menu-usuario-dropdown').classList.add('hidden');
 
     // Gráficos têm cores próprias: redesenha o Resumo Financeiro se estiver aberto
-    const abaFinancas = document.getElementById('aba-financas');
-    if (abaFinancas && !abaFinancas.classList.contains('hidden') && typeof carregarDadosFinanceiros === 'function') {
-        carregarDadosFinanceiros();
-    }
+    if (typeof carregarDadosFinanceiros === 'function') carregarDadosFinanceiros(); // só se o Financeiro estiver aberto
 
     try {
         const { error } = await _supabase.auth.updateUser({ data: { tema: novoTema } });

@@ -41,6 +41,15 @@
         .kanban-column {
             min-height: calc(100vh - 150px);
         }
+        /* Logo: letras brancas no tema escuro, letras escuras no tema claro */
+        .logo-tema-claro { display: none; }
+        html.tema-claro .logo-tema-escuro { display: none; }
+        html.tema-claro .logo-tema-claro { display: block; }
+        /* Tabelas dos pop-ups: título e conteúdo de cada coluna centralizados */
+        .tabela-centralizada th,
+        .tabela-centralizada td { text-align: center; }
+        .tabela-centralizada td > .flex,
+        .tabela-centralizada td > .inline-flex { justify-content: center; }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
@@ -137,22 +146,17 @@
         <header class="sticky top-0 z-40 shrink-0">
         <!-- relative z-10: o menu da engrenagem precisa abrir por cima da barra de módulos (backdrop-blur cria camadas próprias) -->
         <nav class="relative z-10 border-b border-slate-800 bg-slate-900/95 backdrop-blur-md">
-            <div class="max-w-[1920px] mx-auto px-6 h-8 flex items-center justify-between relative">
+            <div class="max-w-[1920px] mx-auto px-6 h-11 flex items-center justify-between relative">
                 <div class="hidden md:block text-[11px] text-slate-500">
                     <!-- Verdana: o "I" maiúsculo tem barrinhas e não se confunde com o "l" minúsculo -->
                     Desenvolvido por <span class="font-semibold text-slate-400" style="font-family: Verdana, Tahoma, 'DejaVu Sans', sans-serif;">Ilumy Soft</span>
                 </div>
 
-                <div class="flex items-center gap-2 absolute left-1/2 -translate-x-1/2">
-                    <div class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 shadow-md shadow-indigo-500/20">
-                        <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021-16z"></path>
-                            <polyline stroke-linecap="round" stroke-linejoin="round" points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-                            <line stroke-linecap="round" stroke-linejoin="round" x1="12" y1="22.08" x2="12" y2="12"></line>
-                        </svg>
-                    </div>
-                    <h1 class="text-base font-bold text-white" style="font-family: Verdana, Tahoma, 'DejaVu Sans', sans-serif;">Ilumy3D</h1>
-                </div>
+                <!-- Logo da empresa: versão branca no tema escuro e escura no tema claro (troca pelo CSS .logo-tema-*) -->
+                <h1 class="flex items-center absolute left-1/2 -translate-x-1/2" title="Ilumy3D">
+                    <img src="assets/img/logo-ilumy3d-branco.png" alt="Ilumy3D" class="logo-tema-escuro h-8 w-auto select-none" draggable="false">
+                    <img src="assets/img/logo-ilumy3d-escuro.png" alt="Ilumy3D" class="logo-tema-claro h-8 w-auto select-none" draggable="false">
+                </h1>
 
                 <div class="flex items-center gap-2.5 ml-auto">
                     <span id="user-display" class="text-[11px] text-slate-400 font-mono bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/60"></span>
@@ -178,33 +182,36 @@
             <!-- MENU DE MÓDULOS (HORIZONTAL): os botões dividem a largura toda da tela -->
             <div class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800">
                 <div class="max-w-[1920px] mx-auto px-3 md:px-5 py-1.5 flex items-center gap-1.5 overflow-x-auto">
-                    <button id="nav-pedidos" onclick="trocarAba('pedidos'); if(typeof carregarPedidos === 'function') carregarPedidos();" class="md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-lg shadow-indigo-600/20">
-                        <span class="text-sm">📋</span> Gestão de Pedidos
+                    <button id="nav-pedidos" onclick="trocarAba('pedidos'); if(typeof carregarPedidos === 'function') carregarPedidos();" class="md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-lg shadow-indigo-600/20">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/><path d="M9 12h.01M13 12h2M9 16h.01M13 16h2"/></svg> Gestão de Pedidos
+                        <span id="contador-quadro-vendas" class="hidden"></span>
                     </button>
-                    <span class="w-px h-6 bg-slate-700 mx-1.5 shrink-0"></span>
+                    <span class="w-px h-6 bg-slate-700 mx-0.5 shrink-0"></span>
 
-                    <button id="nav-catalogo" onclick="trocarAba('catalogo'); if(typeof carregarProdutos === 'function') carregarProdutos();" class="md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
-                        <span class="text-sm">📦</span> Catálogo de Produtos
+                    <!-- Produção interna (brindes, testes e peças para estoque): mesma tela de pedidos, sem Pagamento Recebido -->
+                    <button id="nav-brindes" onclick="trocarAba('brindes'); if(typeof carregarPedidos === 'function') carregarPedidos();" class="md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.5V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0M12 22V12M12 12l8.7-5M3.3 7l8.7 5M16 19h6M19 16v6"/></svg> Produção Interna
+                        <span id="contador-quadro-brindes" class="hidden"></span>
                     </button>
-                    <span class="w-px h-6 bg-slate-700 mx-1.5 shrink-0"></span>
+                    <span class="w-px h-6 bg-slate-700 mx-0.5 shrink-0"></span>
 
-                    <button id="nav-estoque" onclick="trocarAba('estoque'); if(typeof carregarFilamentos === 'function') carregarFilamentos();" class="md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
-                        <span class="text-sm">🧵</span> Estoque de Filamentos
+                    <button id="nav-catalogo" onclick="trocarAba('catalogo'); if(typeof carregarProdutos === 'function') carregarProdutos();" class="md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h8M13 9h5M13 15h8M13 19h5"/><rect x="3" y="4" width="6" height="6" rx="1"/><rect x="3" y="14" width="6" height="6" rx="1"/></svg> Catálogo de Produtos
                     </button>
-                    <span class="w-px h-6 bg-slate-700 mx-1.5 shrink-0"></span>
+                    <span class="w-px h-6 bg-slate-700 mx-0.5 shrink-0"></span>
 
-                    <button id="nav-manutencao" onclick="trocarAba('manutencao'); if(typeof inicializarModuloManutencao === 'function') inicializarModuloManutencao();" class="md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
-                        <span class="text-sm">🔧</span> Manutenção de Impressoras
+                    <button id="nav-estoque" onclick="trocarAba('estoque'); if(typeof carregarFilamentos === 'function') carregarFilamentos();" class="md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="3" height="16" rx="1"/><rect x="18" y="4" width="3" height="16" rx="1"/><path d="M6 8h12M6 12h12M6 16h12"/></svg> Estoque de Filamentos
                     </button>
-                    <span class="w-px h-6 bg-slate-700 mx-1.5 shrink-0"></span>
+                    <span class="w-px h-6 bg-slate-700 mx-0.5 shrink-0"></span>
 
-                    <button id="nav-despesas" onclick="trocarAba('despesas'); if(typeof inicializarModuloDespesas === 'function') inicializarModuloDespesas();" class="md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
-                        <span class="text-sm">💸</span> Despesas & Investimentos
+                    <button id="nav-manutencao" onclick="trocarAba('manutencao'); if(typeof inicializarModuloManutencao === 'function') inicializarModuloManutencao();" class="md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 17h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M17 9V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v4"/><rect x="7" y="13" width="10" height="8" rx="2"/></svg> Impressoras e Manutenção
                     </button>
-                    <span class="w-px h-6 bg-slate-700 mx-1.5 shrink-0"></span>
+                    <span class="w-px h-6 bg-slate-700 mx-0.5 shrink-0"></span>
 
-                    <button id="nav-financas" onclick="trocarAba('financas'); if(typeof inicializarModuloFinancas === 'function') inicializarModuloFinancas();" class="md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
-                        <span class="text-sm">📊</span> Resumo Financeiro
+                    <button id="nav-financeiro" onclick="trocarAba('financeiro'); if(typeof inicializarFinanceiro === 'function') inicializarFinanceiro();" class="md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path d="M20 12v4h-4a2 2 0 0 1 0-4h4"/></svg> Financeiro
                     </button>
                 </div>
             </div>
@@ -212,13 +219,13 @@
 
         <div class="flex-1 flex flex-col">
 
-            <main class="flex-1 p-3 md:p-5 overflow-y-auto w-full">
+            <main class="flex-1 px-3 pb-3 pt-2 md:px-5 md:pb-5 md:pt-2.5 overflow-y-auto w-full">
                 
                 <!-- ABA 1: GESTÃO DE PEDIDOS (KANBAN DE 6 ETAPAS) -->
                 <div id="aba-pedidos" class="space-y-3 max-w-[1920px] mx-auto">
                     <div class="flex flex-wrap justify-between items-center gap-2.5 my-0.5">
                         <div class="inline-flex items-center gap-3.5 bg-slate-900/80 h-9 pl-1 pr-3.5 rounded-2xl border border-slate-800 shadow-lg backdrop-blur-md">
-                            <button onclick="abrirModalNovoPedido()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3 py-1 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 flex items-center gap-1.5 shrink-0">
+                            <button id="btn-novo-pedido" onclick="abrirModalNovoPedido()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3 py-1 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 flex items-center gap-1.5 shrink-0">
                                 + Pedido
                             </button>
 
@@ -241,11 +248,11 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    <div id="grade-kanban" class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
                         <div class="bg-slate-900/50 p-2.5 rounded-2xl border border-slate-800 flex flex-col gap-2.5 kanban-column">
                             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-blue-500"></span> Novo Pedido
+                                    <span class="w-2 h-2 rounded-full bg-blue-500"></span> <span id="titulo-coluna-novo">Novo Pedido</span>
                                 </span>
                                 <span id="count-novo" class="text-xs bg-slate-800 px-2 py-0.5 rounded-full text-slate-300 font-bold">0</span>
                             </div>
@@ -275,7 +282,7 @@
                         <div class="bg-slate-900/50 p-2.5 rounded-2xl border border-slate-800 flex flex-col gap-2.5 kanban-column">
                             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-purple-500"></span> Aguardando Envio
+                                    <span class="w-2 h-2 rounded-full bg-purple-500"></span> Aguardando Envio<span id="dica-coluna-envio" class="normal-case tracking-normal font-normal"></span>
                                 </span>
                                 <span id="count-envio" class="text-xs bg-slate-800 px-2 py-0.5 rounded-full text-slate-300 font-bold">0</span>
                             </div>
@@ -292,15 +299,6 @@
                             <div id="coluna-concluido" class="flex flex-col gap-2.5 flex-1"></div>
                         </div>
 
-                        <div class="bg-slate-900/50 p-2.5 rounded-2xl border border-emerald-900/40 flex flex-col gap-2.5 kanban-column">
-                            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Pagamento Recebido
-                                </span>
-                                <span id="count-recebido" class="text-xs bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded-full font-bold border border-emerald-800/50">0</span>
-                            </div>
-                            <div id="coluna-recebido" class="flex flex-col gap-2.5 flex-1"></div>
-                        </div>
                     </div>
                 </div>
 
@@ -309,14 +307,14 @@
                     <div class="flex flex-wrap justify-between items-center gap-2.5 my-0.5">
                         <div class="inline-flex items-center gap-3.5 bg-slate-900/80 h-9 pl-1 pr-3.5 rounded-2xl border border-slate-800 shadow-lg backdrop-blur-md">
                             <button onclick="abrirModalNovoProduto()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3 py-1 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 flex items-center gap-1.5">
-                                + Produto SKU
+                                + Produto
                             </button>
 
                             <div class="h-3.5 w-[1px] bg-slate-800"></div>
 
                             <span class="text-xs text-slate-300 font-medium flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
-                                <span>0 SKU(s) Cadastrado(s)</span>
+                                <span>0 produtos cadastrados</span>
                             </span>
 
                             <div class="h-3.5 w-[1px] bg-slate-800"></div>
@@ -345,40 +343,54 @@
 
                 <!-- ABA 3: ESTOQUE DE FILAMENTOS (LAYOUT COMPACTO HORIZONTAL + BANNER DE ALERTA) -->
                 <div id="aba-estoque" class="hidden space-y-4 max-w-[1600px] mx-auto">
-                    <div class="flex flex-wrap justify-between items-center gap-3 my-1">
-                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
-                            <span>🧵</span> Controle de Estoque de Filamentos
-                        </h2>
-                        <div class="inline-flex items-center gap-3 bg-slate-900/80 px-3.5 py-1.5 rounded-2xl border border-slate-800 text-xs">
-                            <span class="text-slate-400">Valor em estoque:</span>
-                            <span id="resumo-valor-estoque" class="font-mono font-bold text-emerald-400">R$ 0,00</span>
+                    <!-- Mesmo padrão da barra do Catálogo: botão de cadastro + resumo na mesma pílula -->
+                    <div class="flex flex-wrap justify-between items-center gap-2.5 my-0.5">
+                        <div class="inline-flex items-center gap-3.5 bg-slate-900/80 h-9 pl-1 pr-3.5 rounded-2xl border border-slate-800 shadow-lg backdrop-blur-md">
+                            <button onclick="abrirModalCompraFilamento()" title="Comprou filamento? Lance aqui — novo ou já existente" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3 py-1 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 flex items-center gap-1.5">
+                                + Filamento
+                            </button>
+
                             <div class="h-3.5 w-[1px] bg-slate-800"></div>
-                            <span id="resumo-peso-estoque" class="font-mono font-bold text-slate-200">0g</span>
+
+                            <span class="text-xs flex items-center gap-1.5">
+                                <span class="text-slate-400">Valor em estoque:</span>
+                                <span id="resumo-valor-estoque" class="font-mono font-bold text-emerald-400">R$ 0,00</span>
+                            </span>
+
+                            <div class="h-3.5 w-[1px] bg-slate-800"></div>
+
+                            <span id="resumo-peso-estoque" class="font-mono font-bold text-xs text-slate-200">0g</span>
+                        </div>
+
+                        <!-- Mesmo padrão da busca do Catálogo e da Gestão de Pedidos -->
+                        <div class="relative flex-1 max-w-sm">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-500 text-xs">
+                                🔍
+                            </span>
+                            <input type="text" id="input-busca-filamento" oninput="filtrarFilamentos(this.value)" placeholder="Buscar por material ou cor (ex: PLA, Branco, PETG Azul)" class="w-full bg-slate-900/90 border border-slate-800 rounded-2xl h-9 pl-8 pr-8 py-0 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition shadow-inner">
+                            <button onclick="limparBuscaFilamentos()" id="btn-limpar-busca-filamento" class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500 hover:text-slate-300 text-xs hidden" title="Limpar busca">
+                                ✕
+                            </button>
                         </div>
                     </div>
 
                     <!-- BANNER DINÂMICO DE ALERTA DE ESTOQUE ABAIXO DO MÍNIMO -->
                     <div id="alerta-estoque-critico" class="hidden"></div>
 
-                    <!-- CADASTRO DE FILAMENTO (MATERIAL + COR); O PESO E O PREÇO ENTRAM PELAS COMPRAS -->
-                    <div class="bg-slate-900/50 p-3.5 rounded-2xl border border-slate-800 shadow-md backdrop-blur-md">
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                            <h3 class="text-xs font-bold text-indigo-400 uppercase tracking-wider">+ Cadastrar Novo Filamento</h3>
-                            <span class="text-[10px] text-slate-500">Peso, marca e preço são lançados em <strong class="text-slate-400">+ Compra</strong>, na tabela abaixo.</span>
-                        </div>
-                        <form id="form-filamento" onsubmit="salvarFilamento(event)" class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                            <input type="text" id="filamento-material" placeholder="Material (ex: PLA)" required class="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
-                            <input type="text" id="filamento-cor" placeholder="Cor (ex: Preto Matte)" required class="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
-                            <input type="number" id="filamento-estoque-minimo" min="0" placeholder="Estoque mínimo (g) — ex: 200" class="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
-                            <button type="submit" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold py-2 px-3 rounded-lg text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 whitespace-nowrap">
-                                + Adicionar Filamento
-                            </button>
-                        </form>
-                    </div>
-
                     <!-- TABELA DE FILAMENTOS -->
                     <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-3 overflow-x-auto shadow-lg">
-                        <table class="w-full text-left text-slate-300 text-xs">
+                        <!-- Larguras fixas por coluna: o espaço fica distribuído em vez de sobrar todo antes de Ações -->
+                        <!-- As 5 colunas de dados dividem o espaço por igual (mesmo espaçamento entre todas);
+                             Ações tem largura fixa para os 4 botões ficarem numa linha só -->
+                        <table class="w-full min-w-[880px] table-fixed text-left text-slate-300 text-xs">
+                            <colgroup>
+                                <col>
+                                <col>
+                                <col>
+                                <col>
+                                <col>
+                                <col class="w-[210px]">
+                            </colgroup>
                             <thead class="bg-slate-800/80 text-slate-200 uppercase text-[10px] tracking-wider border-b border-slate-700">
                                 <tr>
                                     <th class="py-2.5 px-4 font-bold">Filamento</th>
@@ -386,392 +398,235 @@
                                     <th class="py-2.5 px-4 font-bold">Custo Médio</th>
                                     <th class="py-2.5 px-4 font-bold">Valor em Estoque</th>
                                     <th class="py-2.5 px-4 font-bold">Última Compra</th>
-                                    <th class="py-2.5 px-4 text-right font-bold">Ações</th>
+                                    <th class="py-2.5 px-4 text-center font-bold">Ações</th>
                                 </tr>
                             </thead>
                             <tbody id="lista-filamentos" class="divide-y divide-slate-800/60"></tbody>
                         </table>
+                        <!-- "Ver arquivados (N)": só aparece quando há filamento arquivado -->
+                        <div id="rodape-filamentos-arquivados" class="flex justify-center pt-2 empty:hidden"></div>
                     </div>
                 </div>
 
-                <!-- ABA 4: FINANÇAS & DRE -->
-                <div id="aba-financas" class="hidden space-y-6 max-w-[1920px] mx-auto">
-                    <!-- BARRA SUPERIOR: SELETOR DE MÊS/ANO & MODO DE VISÃO -->
-                    <div class="flex flex-wrap justify-between items-center gap-4 bg-slate-900/80 p-4 rounded-2xl border border-slate-800 shadow-lg backdrop-blur-md">
-                        <div class="flex items-center gap-3">
-                            <span class="text-xl">📊</span>
-                            <div>
-                                <h2 class="text-base font-bold text-white leading-tight">Resumo Financeiro</h2>
-                                <p class="text-[11px] text-slate-400">Consolida o que foi lançado nas outras abas: pedidos, estoque, manutenção e contas & despesas</p>
-                            </div>
+                <!-- ABA 4: FINANCEIRO (EXTRATO ÚNICO DE TUDO QUE ENTRA E SAI + RESUMO DO MÊS + ANÁLISE) -->
+                <div id="aba-financeiro" class="hidden space-y-3 max-w-[1600px] mx-auto">
+                    <!-- BARRA: LANÇAR SAÍDA / ENTRADA + MÊS -->
+                    <div class="flex flex-wrap justify-between items-center gap-2.5 my-0.5">
+                        <div class="inline-flex items-center gap-1.5 bg-slate-900/80 h-9 pl-1 pr-1 rounded-2xl border border-slate-800 shadow-lg backdrop-blur-md">
+                            <button onclick="abrirModalLancamento('saida')" title="Despesa ou investimento: aluguel, almoço, embalagem, AMS..." class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3 py-1 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 shrink-0">
+                                + Saída
+                            </button>
+                            <button onclick="abrirModalLancamento('entrada')" title="Dinheiro que entrou e não é pedido: aporte, empréstimo, venda fora do sistema" class="border border-emerald-700/60 text-emerald-300 hover:bg-emerald-500/10 font-bold px-3 py-1 rounded-xl text-xs transition active:scale-95 shrink-0">
+                                + Entrada
+                            </button>
                         </div>
 
-                        <div class="flex items-center gap-3">
-                            <div class="flex items-center gap-2 bg-slate-950 border border-slate-800 p-1.5 rounded-xl">
-                                <span class="text-xs text-slate-400 font-semibold pl-2">Período:</span>
-                                <input type="month" id="filtro-financas-mes" onchange="carregarDadosFinanceiros()" class="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <!-- Filtro principal da tela: ano, meses (clique para escolher um ou vários) e atalhos -->
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="inline-flex items-center gap-0.5 bg-slate-900/80 h-9 px-1 rounded-2xl border border-slate-800 shadow-lg">
+                                <button type="button" onclick="mudarAnoFinanceiro(-1)" title="Ano anterior" class="w-7 h-7 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">‹</button>
+                                <span id="fin-filtro-ano" class="text-xs font-bold text-slate-100 px-1 font-mono">2026</span>
+                                <button type="button" onclick="mudarAnoFinanceiro(1)" title="Próximo ano" class="w-7 h-7 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">›</button>
                             </div>
+                            <div id="fin-filtro-meses" class="inline-flex flex-wrap items-center gap-0.5 bg-slate-900/80 h-9 px-1 rounded-2xl border border-slate-800 shadow-lg"></div>
+                            <div class="inline-flex items-center gap-1 text-[11px]">
+                                <button type="button" onclick="atalhoFinanceiro('mes')" class="px-2.5 h-9 rounded-2xl border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-500">Este mês</button>
+                                <button type="button" onclick="atalhoFinanceiro('tres')" class="px-2.5 h-9 rounded-2xl border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-500">Últimos 3 meses</button>
+                                <button type="button" onclick="atalhoFinanceiro('ano')" class="px-2.5 h-9 rounded-2xl border border-slate-700 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-500">Ano todo</button>
+                            </div>
+                            <!-- Mês de referência (último escolhido): usado como data padrão dos lançamentos -->
+                            <input type="hidden" id="filtro-financeiro-mes">
+                        </div>
+                    </div>
 
-                            <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
-                                <button id="btn-visao-competencia" 
-                                        onclick="alternarVisaoFinanceira('competencia')" 
-                                        title="Competência: Considera a data da VENDA / PEDIDO (mede a rentabilidade do mês)." 
-                                        class="px-3 py-1.5 rounded-lg transition bg-indigo-600 text-white shadow">
-                                    Visão Vendas (Competência)
-                                </button>
-                                <button id="btn-visao-caixa" 
-                                        onclick="alternarVisaoFinanceira('caixa')" 
-                                        title="Fluxo de Caixa: Considera a data do RECEBIMENTO / PAGAMENTO (mede a entrada real de dinheiro)." 
-                                        class="px-3 py-1.5 rounded-lg transition text-slate-400 hover:text-white">
-                                    Fluxo de Caixa Real
-                                </button>
+                    <!-- O MÊS: clique em cada cartão para ver os lançamentos que formam o número -->
+                    <!-- LUCRO DO MÊS: o número principal (vendas − custos das vendas − despesas), com a conta ao lado -->
+                    <div id="fin-faixa-lucro"></div>
+
+                    <div class="space-y-1.5">
+                        <div class="relative grid grid-cols-1 xl:grid-cols-2 gap-3 xl:gap-6">
+                        <!-- Divisória exatamente no centro do vão (alinha com o vão entre A receber e A pagar) -->
+                        <div class="hidden xl:block absolute left-1/2 -translate-x-1/2 top-2 bottom-2 w-px bg-slate-800" aria-hidden="true"></div>
+                        <!-- Bloco Vendas (Vendas, Pedidos, Ticket médio) e bloco Caixa (Entrou, Saiu, Saldo), com um respiro entre eles -->
+                        <div class="grid grid-cols-3 gap-3">
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('vendas')" class="group flex items-center gap-3 text-left bg-slate-900/60 hover:bg-slate-800/60 rounded-2xl border border-slate-800 hover:border-indigo-500/60 p-3.5 shadow-lg transition">
+                                <span class="flex-1 min-w-0">
+                                <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wide">Vendas</span>
+                                <span id="fin-card-vendas" class="block text-xl font-black font-mono text-white mt-1">R$ 0,00</span>
+                                <span id="fin-card-vendas-sub" class="block text-[11px] text-slate-500 mt-0.5">0 pedidos</span>
+                                </span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-slate-700 text-slate-400 flex items-center justify-center group-hover:text-white group-hover:border-indigo-500 group-hover:bg-indigo-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('produtos')" class="group flex items-center gap-3 text-left bg-slate-900/60 hover:bg-slate-800/60 rounded-2xl border border-slate-800 hover:border-indigo-500/60 p-3.5 shadow-lg transition">
+                                <span class="flex-1 min-w-0">
+                                <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wide">Produtos vendidos</span>
+                                <span id="fin-card-produtos" class="block text-xl font-black font-mono text-white mt-1">0</span>
+                                <span id="fin-card-produtos-sub" class="block text-[11px] text-slate-500 mt-0.5">&nbsp;</span>
+                                </span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-slate-700 text-slate-400 flex items-center justify-center group-hover:text-white group-hover:border-indigo-500 group-hover:bg-indigo-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('ticket')" class="group flex items-center gap-3 text-left bg-slate-900/60 hover:bg-slate-800/60 rounded-2xl border border-slate-800 hover:border-indigo-500/60 p-3.5 shadow-lg transition">
+                                <span class="flex-1 min-w-0">
+                                <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wide">Ticket médio</span>
+                                <span id="fin-card-ticket" class="block text-xl font-black font-mono text-white mt-1">R$ 0,00</span>
+                                <span id="fin-card-ticket-sub" class="block text-[11px] text-slate-500 mt-0.5">por pedido</span>
+                                </span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-slate-700 text-slate-400 flex items-center justify-center group-hover:text-white group-hover:border-indigo-500 group-hover:bg-indigo-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-3">
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('entrou')" class="group flex items-center gap-3 text-left bg-slate-900/60 hover:bg-slate-800/60 rounded-2xl border border-slate-800 hover:border-indigo-500/60 p-3.5 shadow-lg transition">
+                                <span class="flex-1 min-w-0">
+                                <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wide">Entrou</span>
+                                <span id="fin-card-entrou" class="block text-xl font-black font-mono text-emerald-400 mt-1">R$ 0,00</span>
+                                <span id="fin-card-entrou-sub" class="block text-[11px] text-slate-500 mt-0.5">&nbsp;</span>
+                                </span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-slate-700 text-slate-400 flex items-center justify-center group-hover:text-white group-hover:border-indigo-500 group-hover:bg-indigo-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('saiu')" class="group flex items-center gap-3 text-left bg-slate-900/60 hover:bg-slate-800/60 rounded-2xl border border-slate-800 hover:border-indigo-500/60 p-3.5 shadow-lg transition">
+                                <span class="flex-1 min-w-0">
+                                <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-wide">Saiu</span>
+                                <span id="fin-card-saiu" class="block text-xl font-black font-mono text-rose-400 mt-1">R$ 0,00</span>
+                                <span id="fin-card-saiu-sub" class="block text-[11px] text-slate-500 mt-0.5">&nbsp;</span>
+                                </span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-slate-700 text-slate-400 flex items-center justify-center group-hover:text-white group-hover:border-indigo-500 group-hover:bg-indigo-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('saldo')" class="group flex items-center gap-3 text-left bg-slate-900/60 hover:bg-slate-800/60 rounded-2xl border border-slate-800 hover:border-indigo-500/60 p-3.5 shadow-lg transition">
+                                <span class="flex-1 min-w-0">
+                                <span id="fin-titulo-saldo" class="block text-[10px] text-slate-400 uppercase font-bold tracking-wide">Saldo do caixa</span>
+                                <span id="fin-card-saldo" class="block text-xl font-black font-mono text-white mt-1">R$ 0,00</span>
+                                <span id="fin-card-saldo-sub" class="block text-[11px] text-slate-500 mt-0.5">entrou − saiu</span>
+                                </span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-slate-700 text-slate-400 flex items-center justify-center group-hover:text-white group-hover:border-indigo-500 group-hover:bg-indigo-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                        </div>
+                        </div>
+                    </div>
+
+                    <!-- PENDÊNCIAS (de hoje, não seguem o filtro): valor à esquerda, as primeiras da lista à direita (só leitura); a seta abre o pop-up para agir -->
+                    <div class="space-y-1.5">
+                        <div id="fin-rotulo-pendencias" class="flex items-center px-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pendências</div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 xl:gap-6">
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('a_receber')" class="group flex items-center gap-4 text-left bg-sky-950/20 hover:bg-sky-950/40 rounded-2xl border border-sky-800/50 hover:border-sky-500/70 p-3.5 shadow-lg transition">
+                                <span class="w-[35%] shrink-0 min-w-0">
+                                    <span class="block text-[10px] text-sky-300/90 uppercase font-bold tracking-wide">A receber</span>
+                                    <span id="fin-card-areceber" class="block text-xl font-black font-mono text-sky-300 mt-1">R$ 0,00</span>
+                                    <span id="fin-card-areceber-sub" class="block text-[11px] text-slate-400 mt-0.5">&nbsp;</span>
+                                </span>
+                                <span id="fin-lista-areceber" class="flex-1 min-w-0 self-stretch flex flex-col justify-center gap-1 border-l border-sky-800/40 pl-4"></span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-sky-800/70 text-sky-300/80 flex items-center justify-center group-hover:text-white group-hover:border-sky-500 group-hover:bg-sky-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                            <button type="button" onclick="abrirDetalheCartaoFinanceiro('a_pagar')" class="group flex items-center gap-4 text-left bg-rose-950/20 hover:bg-rose-950/40 rounded-2xl border border-rose-800/50 hover:border-rose-500/70 p-3.5 shadow-lg transition">
+                                <span class="w-[35%] shrink-0 min-w-0">
+                                    <span class="block text-[10px] text-rose-300/90 uppercase font-bold tracking-wide">A pagar</span>
+                                    <span id="fin-card-apagar" class="block text-xl font-black font-mono text-rose-300 mt-1">R$ 0,00</span>
+                                    <span id="fin-card-apagar-sub" class="block text-[11px] text-slate-400 mt-0.5">&nbsp;</span>
+                                </span>
+                                <span id="fin-lista-apagar" class="flex-1 min-w-0 self-stretch flex flex-col justify-center gap-1 border-l border-rose-800/40 pl-4"></span>
+                                <span class="shrink-0 w-8 h-8 rounded-full border border-rose-800/70 text-rose-300/80 flex items-center justify-center group-hover:text-white group-hover:border-rose-500 group-hover:bg-rose-600/20 transition" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- GRÁFICO: Saúde da empresa em largura cheia -->
+                    <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-4 shadow-lg">
+                        <div>
+                            <div class="space-y-3">
+                                <h3 id="fin-titulo-grafico" class="text-sm font-bold text-slate-200 text-center">Saúde da empresa</h3>
+                                <div class="flex justify-center"><div id="fin-chave-grafico" class="inline-flex items-center gap-0.5 bg-slate-950/60 border border-slate-800 rounded-lg p-0.5"></div></div>
+                                <div class="h-64 relative"><canvas id="fin-chart-ano"></canvas></div>
+                                <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>entrou</span>
+                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span>saiu</span>
+                                    <span id="fin-legenda-previsto" class="hidden inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-slate-500/50 border border-slate-500"></span>parte clara = previsto</span>
+                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-400"></span>saldo do caixa (entrou − saiu)</span>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- CARDS DE INDICADORES CHAVE (6 CARDS; RÓTULOS TROCAM NA VISÃO DE CAIXA) -->
-                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block" id="label-faturamento">Faturamento Bruto</span>
-                            <div class="text-lg md:text-xl font-black text-white" id="card-faturamento">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="sub-faturamento">Total de pedidos no mês</span>
-                        </div>
-
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-emerald-900/40 bg-emerald-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 block" id="label-liberado">Dinheiro Liberado</span>
-                            <div class="text-lg md:text-xl font-black text-emerald-400" id="card-liberado">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="sub-liberado">Recebido/Repassado</span>
-                        </div>
-
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-purple-900/40 bg-purple-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-400 block" id="label-investimento">📦 Investimentos</span>
-                            <div class="text-lg md:text-xl font-black text-purple-300" id="card-investimento-estoque">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="sub-investimento-estoque">Filamento e equipamentos</span>
-                        </div>
-
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-amber-900/40 bg-amber-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 block" id="label-manutencao">🛠️ Manut. & Peças</span>
-                            <div class="text-lg md:text-xl font-black text-amber-300" id="card-manutencao-gastos">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="sub-manutencao">Troca bico/óleo/peças</span>
-                        </div>
-
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400 block" id="label-lucro">Lucro Líquido Real</span>
-                            <div class="text-lg md:text-xl font-black text-indigo-400" id="card-lucro">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="sub-lucro">Após taxas e custos</span>
-                        </div>
-
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block" id="label-margem">Margem Líquida</span>
-                            <div class="text-lg md:text-xl font-black text-slate-200" id="card-margem">0%</div>
-                            <span class="text-[10px] text-slate-500 block" id="sub-margem">Rentabilidade sobre receita</span>
-                        </div>
-                    </div>
-
-                    <!-- SEÇÃO DRE E PAINÉIS LATERAIS -->
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-                        <!-- DRE: LINHAS GERADAS PELO financas.js -->
-                        <div class="lg:col-span-2 bg-slate-900/60 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-4">
-                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                                <h3 id="titulo-dre" class="text-sm font-bold text-white flex items-center gap-2">
-                                    <span>📋</span> Demonstrativo do Resultado (DRE)
-                                </h3>
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[10px] bg-slate-800 px-2.5 py-1 rounded-md text-slate-400 font-mono">Consolidado Mensal</span>
-                                </div>
+                    <!-- ENTENDER O NEGÓCIO: produtos, custo real, ponto de equilíbrio, para onde foi o dinheiro e canais -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-4 shadow-lg space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span id="fin-titulo-top" class="text-xs font-bold text-slate-200">Top 10 produtos</span>
+                                <div id="fin-chave-top" class="inline-flex items-center gap-0.5 bg-slate-950/60 border border-slate-800 rounded-lg p-0.5"></div>
                             </div>
-
-                            <div id="dre-linhas" class="space-y-3 text-xs"></div>
-
-                            <!-- LUCRO LÍQUIDO -->
-                            <div class="flex justify-between items-center py-3 bg-slate-950/80 px-3 rounded-xl border border-slate-800">
-                                <div class="flex items-center gap-2">
-                                    <span id="dre-rotulo-resultado" class="font-black text-white text-sm">(=) LUCRO LÍQUIDO REAL</span>
-                                    <span id="dre-margem-porcentagem" class="text-[10px] text-slate-400 font-mono">(0%)</span>
-                                </div>
-                                <span id="dre-lucro-liquido" class="font-mono font-black text-sm text-emerald-400">R$ 0,00</span>
-                            </div>
-                            <p id="dre-nota-rodape" class="text-[10px] text-slate-500 leading-relaxed"></p>
+                            <div id="fin-grafico-top" class="space-y-2"></div>
                         </div>
-
-                        <!-- PAINEL DIREITO -->
                         <div class="space-y-3">
-
-                            <!-- DE ONDE VÊM OS NÚMEROS (SÓ LEITURA, COM ATALHO PARA CADA ABA) -->
-                            <div class="bg-slate-900/60 rounded-2xl border border-slate-800 p-3 shadow-lg space-y-2">
-                                <h3 class="text-[11px] font-bold text-slate-300 uppercase tracking-wide flex items-center gap-1.5">
-                                    <span>📍</span> De onde vêm os números
-                                </h3>
-                                <p class="text-[10px] text-slate-500 leading-relaxed">Nada é lançado aqui. Clique para ir à aba onde cada valor é registrado.</p>
-                                <div id="painel-origens" class="space-y-1.5"></div>
+                            <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-4 shadow-lg space-y-3">
+                                <span id="fin-titulo-cem" class="block text-xs font-bold text-slate-200">De cada R$ 100 vendidos</span>
+                                <div id="fin-grafico-cem" class="space-y-2"></div>
                             </div>
-
-                            <!-- ENTRADA DE FILAMENTOS (ESTOQUE) -->
-                            <div class="bg-slate-900/60 rounded-2xl border border-purple-900/40 bg-purple-950/10 overflow-hidden shadow-lg transition">
-                                <div class="flex items-center justify-between gap-3 p-3 bg-slate-900/80 border-b border-slate-800/80 cursor-pointer" onclick="toggleAccordion('acc-estoque-compra')">
-                                    <div class="flex items-center gap-2 min-w-0">
-                                        <span id="icon-acc-estoque-compra" class="text-xs text-purple-400 font-bold transition-transform duration-200 shrink-0">▼</span>
-                                        <h3 class="text-[11px] font-bold text-purple-300 uppercase tracking-wide truncate flex items-center gap-1.5" title="Compras de filamento do mês">
-                                            <span>🧵</span> Compras de Filamento
-                                        </h3>
-                                    </div>
-                                    <span id="resumo-investimento-estoque" class="text-xs font-mono font-bold text-purple-300 shrink-0">R$ 0,00</span>
-                                </div>
-                                <div id="acc-estoque-compra" class="p-3">
-                                    <div id="lista-detalhe-carreteis-mes" class="space-y-1 text-xs max-h-[200px] overflow-y-auto"></div>
-                                </div>
+                            <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-4 shadow-lg space-y-3">
+                                <span id="fin-titulo-equilibrio" class="block text-xs font-bold text-slate-200">Ponto de equilíbrio</span>
+                                <div id="fin-grafico-equilibrio" class="space-y-2"></div>
                             </div>
-
-                            <!-- MANUTENÇÃO & PEÇAS (DESPESAS DA CATEGORIA, LANÇADAS AQUI OU NA ABA MANUTENÇÃO) -->
-                            <div class="bg-slate-900/60 rounded-2xl border border-amber-900/40 bg-amber-950/10 overflow-hidden shadow-lg transition">
-                                <div class="flex items-center justify-between gap-3 p-3 bg-slate-900/80 border-b border-slate-800/80 cursor-pointer" onclick="toggleAccordion('acc-manutencao-pecas')">
-                                    <div class="flex items-center gap-2 min-w-0">
-                                        <span id="icon-acc-manutencao-pecas" class="text-xs text-amber-400 font-bold transition-transform duration-200 shrink-0">▼</span>
-                                        <h3 class="text-[11px] font-bold text-amber-300 uppercase tracking-wide truncate flex items-center gap-1.5" title="Gastos com Manutenção & Peças">
-                                            <span>🛠️</span> Gastos c/ Manutenção & Peças
-                                        </h3>
-                                    </div>
-                                    <span id="resumo-manutencao-pecas" class="text-xs font-mono font-bold text-amber-300 shrink-0">R$ 0,00</span>
-                                </div>
-                                <div id="acc-manutencao-pecas" class="p-3">
-                                    <div id="lista-detalhe-manutencao-mes" class="space-y-1 text-xs max-h-[200px] overflow-y-auto"></div>
-                                </div>
-                            </div>
-
                         </div>
                     </div>
 
-                    <!-- RANKINGS E GRÁFICOS VISUAIS -->
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-4">
-                            <h3 class="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
-                                <span>🏆</span> Ranking de Produtos e Consumo
-                            </h3>
-
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div class="space-y-2">
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400 block">Top SKUs Mais Vendidos</span>
-                                    <div id="ranking-top-produtos" class="space-y-1.5 text-xs"></div>
-                                </div>
-
-                                <div class="space-y-2">
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 block">Filamentos Mais Consumidos (g)</span>
-                                    <div id="ranking-filamentos-consumo" class="space-y-1.5 text-xs"></div>
-                                </div>
-                            </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-4 shadow-lg space-y-2">
+                            <span class="block text-xs font-bold text-slate-200">Para onde foi o dinheiro <span class="text-slate-500 font-normal">· pago no período</span></span>
+                            <div id="fin-grafico-categorias" class="space-y-2"></div>
                         </div>
-
-                        <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 shadow-lg space-y-4">
-                            <h3 class="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
-                                <span>📈</span> Desempenho Visual & Canais
-                            </h3>
-
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div class="space-y-2">
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block text-center">Faturamento Mensal (Ano Atual)</span>
-                                    <div class="h-44 relative">
-                                        <canvas id="chart-evolucao-mensal"></canvas>
-                                    </div>
-                                </div>
-
-                                <div class="space-y-2">
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block text-center">Distribuição por Canal</span>
-                                    <div class="h-44 relative">
-                                        <canvas id="chart-distribuicao-canais"></canvas>
-                                    </div>
-                                </div>
-                            </div>
+                        <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-4 shadow-lg space-y-2">
+                            <span id="fin-titulo-canais" class="block text-xs font-bold text-slate-200">Vendas por canal</span>
+                            <div id="fin-grafico-canais" class="space-y-2"></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- ABA 5: MANUTENÇÃO DE IMPRESSORAS (BASE DE CONHECIMENTO + GASTOS) -->
+                <!-- ABA 5: IMPRESSORAS E MANUTENÇÃO (LISTA COMPACTA, MESMO PADRÃO DO ESTOQUE DE FILAMENTOS) -->
                 <div id="aba-manutencao" class="hidden space-y-4 max-w-[1600px] mx-auto">
-                    <div class="flex flex-wrap justify-between items-center gap-3 my-1">
-                        <h2 class="text-lg font-bold text-white flex items-center gap-2">
-                            <span>🔧</span> Manutenção de Impressoras
-                        </h2>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button onclick="abrirModalImpressora()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-3 py-1.5 rounded-xl text-xs transition active:scale-95">
-                                🖨️ + Impressora
+                    <div class="flex flex-wrap justify-between items-center gap-2.5 my-0.5">
+                        <!-- Mesmo padrão das outras abas: botão de cadastro principal e o resumo ao lado -->
+                        <div class="inline-flex items-center gap-3.5 bg-slate-900/80 h-9 pl-1 pr-3.5 rounded-2xl border border-slate-800 shadow-lg backdrop-blur-md">
+                            <button onclick="abrirModalImpressora()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3 py-1 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95 flex items-center gap-1.5 shrink-0">
+                                + Impressora
                             </button>
-                            <button onclick="abrirModalDespesa({ categoria: 'Manutenção & Peças' })" class="bg-amber-600/90 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-xl text-xs transition active:scale-95">
-                                🛒 + Compra de Peça / Insumo
-                            </button>
-                            <button onclick="abrirModalManutencao()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 active:scale-95">
-                                + Registrar Manutenção
-                            </button>
+                            <div class="h-3.5 w-[1px] bg-slate-800"></div>
+                            <span id="resumo-impressoras" class="text-xs text-slate-300 font-medium">Carregando…</span>
+                            <div class="h-3.5 w-[1px] bg-slate-800"></div>
+                            <span class="text-xs flex items-center gap-1.5" title="Peças e insumos de manutenção lançados neste mês (também aparecem em Despesas & Investimentos)">
+                                <span class="text-slate-400">Manutenção no mês:</span>
+                                <span id="total-gastos-manutencao" class="font-mono font-bold text-amber-300">R$ 0,00</span>
+                            </span>
                         </div>
+
+                        <!-- Filtro rápido por situação -->
+                        <div id="filtro-situacao-impressoras" class="inline-flex items-center gap-0.5 bg-slate-900/80 h-9 p-1 rounded-2xl border border-slate-800 shadow-lg"></div>
                     </div>
 
-                    <!-- CARDS DAS IMPRESSORAS (CLIQUE PARA FILTRAR) -->
-                    <div id="lista-impressoras" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
-
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                        <!-- HISTÓRICO (LINHA DO TEMPO) -->
-                        <div class="lg:col-span-2 bg-slate-900/60 p-4 rounded-2xl border border-slate-800 shadow-lg space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                                <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                                    <span>📜</span> Histórico de Manutenções
-                                    <span id="filtro-impressora-label" class="text-[10px] font-semibold text-indigo-300"></span>
-                                </h3>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <select id="filtro-manutencao-tipo" onchange="renderizarHistoricoManutencoes()" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">
-                                        <option value="">Todos os tipos</option>
-                                    </select>
-                                    <input type="text" id="filtro-manutencao-busca" oninput="renderizarHistoricoManutencoes()" placeholder="🔍 Buscar problema, solução..." class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500 w-48">
-                                </div>
-                            </div>
-                            <div id="lista-manutencoes" class="space-y-2.5 max-h-[640px] overflow-y-auto pr-1"></div>
-                        </div>
-
-                        <!-- GASTOS COM MANUTENÇÃO -->
-                        <div class="space-y-4">
-                            <!-- GASTOS COM MANUTENÇÃO (DESPESA DO MÊS) -->
-                            <div class="bg-slate-900/60 p-4 rounded-2xl border border-amber-900/40 bg-amber-950/10 shadow-lg space-y-3">
-                                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                                    <h3 class="text-sm font-bold text-amber-300 flex items-center gap-2"><span>🛠️</span> Gastos com Manutenção</h3>
-                                    <span id="total-gastos-manutencao" class="text-xs font-mono font-bold text-amber-300">R$ 0,00</span>
-                                </div>
-                                <p class="text-[10px] text-slate-500">Peças e insumos de manutenção. Também aparecem em Despesas & Investimentos.</p>
-                                <div id="lista-gastos-manutencao" class="space-y-1.5 text-xs max-h-[420px] overflow-y-auto"></div>
-                            </div>
-
-                            <div class="bg-purple-950/20 border border-purple-900/40 rounded-2xl p-3 text-[11px] text-purple-200/90 leading-relaxed">
-                                📦 Comprou uma <strong>impressora nova</strong> ou um <strong>upgrade</strong> (AMS, secador...)? Isso é investimento: lance em
-                                <button onclick="trocarAba('despesas'); inicializarModuloDespesas();" class="underline font-bold text-purple-300 hover:text-purple-200">Despesas & Investimentos</button>.
-                            </div>
-                        </div>
+                    <!-- TABELA DE IMPRESSORAS -->
+                    <div class="bg-slate-900/50 rounded-2xl border border-slate-800 p-3 overflow-x-auto shadow-lg">
+                        <table class="w-full min-w-[880px] table-fixed text-left text-slate-300 text-xs">
+                            <colgroup>
+                                <col>
+                                <col class="w-[30%]">
+                                <col>
+                                <col>
+                                <col class="w-[170px]">
+                            </colgroup>
+                            <thead class="bg-slate-800/80 text-slate-200 uppercase text-[10px] tracking-wider border-b border-slate-700">
+                                <tr>
+                                    <th class="py-2.5 px-4 font-bold">Impressora</th>
+                                    <th class="py-2.5 px-4 font-bold">Situação</th>
+                                    <th class="py-2.5 px-4 font-bold">Última manutenção</th>
+                                    <th class="py-2.5 px-4 font-bold">Gasto em manutenção</th>
+                                    <th class="py-2.5 px-4 text-center font-bold">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lista-impressoras" class="divide-y divide-slate-800/60"></tbody>
+                        </table>
                     </div>
+
+                    <p class="text-[11px] text-slate-500 px-1">
+                        📦 Impressora nova entra pelo <strong class="text-slate-400">+ Impressora</strong> (com o valor e a forma de pagamento). Comprou um <strong class="text-slate-400">upgrade</strong> (AMS, secador...)? Lance em
+                        <button onclick="trocarAba('financeiro'); inicializarFinanceiro();" class="underline font-semibold text-slate-400 hover:text-slate-200">Financeiro → + Saída (investimento)</button>.
+                    </p>
                 </div>
-
-                <!-- ABA 6: DESPESAS & INVESTIMENTOS (EXTRATO DE TUDO QUE SAI DO CAIXA) -->
-                <div id="aba-despesas" class="hidden space-y-4 max-w-[1600px] mx-auto">
-                    <div class="flex flex-wrap justify-between items-center gap-3 bg-slate-900/80 p-4 rounded-2xl border border-slate-800 shadow-lg">
-                        <div class="flex items-center gap-3">
-                            <span class="text-xl">💸</span>
-                            <div>
-                                <h2 class="text-base font-bold text-white leading-tight">Despesas & Investimentos</h2>
-                                <p class="text-[11px] text-slate-400">Tudo que sai do caixa. Compras de filamento e peças de manutenção aparecem aqui automaticamente.</p>
-                            </div>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <div class="flex items-center gap-2 bg-slate-950 border border-slate-800 p-1.5 rounded-xl">
-                                <span class="text-xs text-slate-400 font-semibold pl-2">Período:</span>
-                                <input type="month" id="filtro-despesas-mes" onchange="carregarAbaDespesas()" class="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-rose-500">
-                            </div>
-                            <button onclick="abrirModalDespesa({ categoria: 'Equipamentos / Investimento' })" class="bg-purple-700/90 hover:bg-purple-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs transition active:scale-95" title="Impressora nova, upgrade (AMS, secador), computador, ferramenta cara... Filamento entra pelo Estoque.">
-                                📦 + Investimento
-                            </button>
-                            <button onclick="abrirModalDespesa()" class="bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs transition shadow-md active:scale-95">
-                                + Nova Despesa
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- CARDS -->
-                    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-300 block">Despesas do Mês</span>
-                            <div class="text-lg md:text-xl font-black text-white" id="despesas-card-total">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="despesas-card-total-sub">0 lançamento(s)</span>
-                        </div>
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-emerald-900/40 bg-emerald-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 block">Já Pago</span>
-                            <div class="text-lg md:text-xl font-black text-emerald-400" id="despesas-card-pago">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block">Saiu da conta</span>
-                        </div>
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-amber-900/40 bg-amber-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 block">Pendente no Mês</span>
-                            <div class="text-lg md:text-xl font-black text-amber-300" id="despesas-card-pendente">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block">Ainda a pagar</span>
-                        </div>
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-red-900/40 bg-red-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-red-400 block">Vencidas</span>
-                            <div class="text-lg md:text-xl font-black text-red-400" id="despesas-card-vencidas">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="despesas-card-vencidas-sub">Nenhuma conta vencida</span>
-                        </div>
-                        <div class="bg-slate-900/60 p-4 rounded-2xl border border-purple-900/40 bg-purple-950/10 space-y-1">
-                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-300 block">📦 Investimentos do Mês</span>
-                            <div class="text-lg md:text-xl font-black text-purple-300" id="despesas-card-investimentos">R$ 0,00</div>
-                            <span class="text-[10px] text-slate-500 block" id="despesas-card-investimentos-sub">Filamento e equipamentos</span>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                        <!-- LANÇAMENTOS DO MÊS -->
-                        <div class="lg:col-span-2 bg-slate-900/60 p-4 rounded-2xl border border-slate-800 shadow-lg space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                                <h3 class="text-sm font-bold text-white flex items-center gap-2"><span>🧾</span> Lançamentos do Mês</h3>
-                                <select id="filtro-despesas-categoria" onchange="filtrarDespesasPorCategoria(this.value || filtroCategoriaDespesas)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-rose-500">
-                                    <option value="">Todas as categorias</option>
-                                </select>
-                            </div>
-                            <div id="lista-despesas-aba" class="text-xs max-h-[520px] overflow-y-auto pr-1"></div>
-
-                            <!-- INVESTIMENTOS DO MÊS -->
-                            <div class="pt-3 mt-1 border-t-2 border-purple-900/50 space-y-3">
-                                <div class="flex items-center justify-between">
-                                    <h3 class="text-sm font-bold text-purple-300 flex items-center gap-2"><span>📦</span> Investimentos do Mês</h3>
-                                    <span id="total-investimentos-despesas" class="text-xs font-mono font-bold text-purple-300">R$ 0,00</span>
-                                </div>
-                                <p class="text-[10px] text-slate-500 leading-relaxed">Bens da empresa: saem do caixa, mas não são gasto do mês no DRE.</p>
-
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-3 space-y-1">
-                                        <div class="flex items-center justify-between">
-                                            <span class="text-[11px] font-bold text-slate-200">🖨️ Equipamentos e outros bens</span>
-                                            <span id="total-investimentos-equipamentos" class="text-[11px] font-mono font-bold text-purple-300">R$ 0,00</span>
-                                        </div>
-                                        <div id="lista-investimentos-despesas" class="text-xs max-h-[260px] overflow-y-auto"></div>
-                                    </div>
-                                    <div class="bg-slate-950/40 border border-slate-800 rounded-xl p-3 space-y-1">
-                                        <div class="flex items-center justify-between">
-                                            <span class="text-[11px] font-bold text-slate-200">🧵 Filamento <span class="font-normal text-slate-500">(automático, via Estoque)</span></span>
-                                            <span id="total-investimentos-filamento" class="text-[11px] font-mono font-bold text-purple-300">R$ 0,00</span>
-                                        </div>
-                                        <div id="lista-investimentos-filamento" class="text-xs max-h-[260px] overflow-y-auto"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- PAINEL DIREITO -->
-                        <div class="space-y-4">
-                            <!-- POR CATEGORIA -->
-                            <div class="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 shadow-lg space-y-3">
-                                <h3 class="text-sm font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3"><span>📊</span> Por Categoria</h3>
-                                <div id="despesas-por-categoria" class="space-y-2"></div>
-                            </div>
-
-                            <!-- CONTAS A PAGAR -->
-                            <div class="bg-slate-900/60 p-4 rounded-2xl border border-amber-900/40 bg-amber-950/10 shadow-lg space-y-3">
-                                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                                    <h3 class="text-sm font-bold text-amber-300 flex items-center gap-2"><span>⏳</span> Contas a Pagar</h3>
-                                    <span id="total-contas-a-pagar" class="text-xs font-mono font-bold text-amber-300">R$ 0,00</span>
-                                </div>
-                                <p class="text-[10px] text-slate-500">Pendentes até o fim do mês selecionado, inclusive de meses anteriores.</p>
-                                <div id="lista-contas-a-pagar" class="text-xs max-h-[260px] overflow-y-auto"></div>
-                            </div>
-
-                            <!-- CUSTOS FIXOS RECORRENTES -->
-                            <div class="bg-slate-900/60 p-4 rounded-2xl border border-indigo-900/40 shadow-lg space-y-3">
-                                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                                    <h3 class="text-sm font-bold text-indigo-300 flex items-center gap-2"><span>🔁</span> Custos Fixos Recorrentes</h3>
-                                    <div class="flex items-center gap-2">
-                                        <span id="total-custos-fixos" class="text-xs font-mono font-bold text-indigo-300">R$ 0,00/mês</span>
-                                        <button onclick="abrirModalCustoFixo()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2 py-0.5 rounded text-[10px] transition active:scale-95">+ Novo</button>
-                                    </div>
-                                </div>
-                                <p class="text-[10px] text-slate-500 leading-relaxed">Geram sozinhos um lançamento (🔁) em cada mês de vigência. Alterar o valor vale para os meses ainda não lançados.</p>
-                                <div id="lista-custos-fixos" class="text-xs max-h-[260px] overflow-y-auto"></div>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-
             </main>
         </div>
     </div>
@@ -795,42 +650,63 @@
                     <h4 class="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">🏷️ Precificação</h4>
                     <div class="grid grid-cols-2 gap-2 items-center">
                         <div>
-                            <label class="block text-[10px] font-semibold text-slate-400 mb-0.5">Margem padrão sobre o custo (%)</label>
+                            <label class="block text-[10px] font-semibold text-slate-400 mb-0.5">Quanto você ganha sobre o custo · padrão (%)</label>
                             <input type="number" step="1" min="0" id="cfg-margem-padrao" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
                         </div>
                         <label class="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 cursor-pointer select-none mt-4">
                             <input type="checkbox" id="cfg-arredondar-90" class="accent-indigo-500">
                             Arredondar preços para terminar em ,90
                         </label>
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-400 mb-0.5" title="Quanto vale 1 hora do seu trabalho manual (lixar, pintar, montar, embalar). Entra no custo de cada produto pelos minutos cadastrados nele.">Valor da sua hora de trabalho (R$)</label>
+                            <input type="number" step="0.01" min="0" id="cfg-valor-hora-trabalho" placeholder="0,00" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <p class="text-[10px] text-slate-500 mt-4">Com R$ 0, o seu tempo não entra no custo. Preencha para o preço sugerido e o lucro pagarem o seu trabalho.</p>
                     </div>
                     <p class="text-[10px] text-slate-500">Vale para produtos sem margem própria. Cada produto pode ter a sua margem no cadastro.</p>
+
+                    <!-- Perda por falha: quem paga a reimpressão é o negócio, então ela entra no custo do material -->
+                    <div class="grid grid-cols-2 gap-2 items-start pt-1">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-400 mb-0.5">% de perda por falha de impressão</label>
+                            <input type="number" step="0.5" min="0" max="50" id="cfg-perda-falha" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div id="cfg-perda-falha-real" class="text-[10px] text-slate-500 leading-snug mt-4"></div>
+                    </div>
+                    <p class="text-[10px] text-slate-500">Soma essa % ao custo do filamento de todos os produtos, para o preço já cobrir as reimpressões. Ex: com 5%, um produto de 100g passa a custar como 105g.</p>
                 </div>
 
                 <!-- TAXAS POR CANAL -->
                 <div class="space-y-2">
                     <h4 class="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">🏪 Taxas por Canal de Venda</h4>
-                    <div class="grid grid-cols-[1fr_auto_auto] gap-x-2 gap-y-1.5 items-center text-[11px]">
+                    <div class="grid grid-cols-[1fr_auto_auto_auto] gap-x-2 gap-y-1.5 items-center text-[11px]">
                         <span class="text-slate-500 font-semibold">Canal</span>
                         <span class="text-slate-500 font-semibold w-24 text-center">Comissão (%)</span>
                         <span class="text-slate-500 font-semibold w-28 text-center">Tarifa fixa / un (R$)</span>
+                        <span class="text-slate-500 font-semibold w-24 text-center" title="Quantos dias depois do envio o dinheiro cai na conta (usado no A receber e na previsão)">Cai na conta (dias após envio)</span>
 
                         <span class="text-slate-200 font-semibold">Shopee</span>
                         <input type="number" step="0.01" min="0" max="100" id="cfg-taxa-shopee-pct" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
-                        <input type="number" step="0.01" min="0" id="cfg-taxa-shopee-fixa" class="w-28 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="0.01" min="0" id="cfg-taxa-shopee-fixa" oninput="atualizarAvisoTarifaFixa()" class="w-28 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="1" min="0" id="cfg-dias-shopee" placeholder="0" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
 
                         <span class="text-slate-200 font-semibold">Mercado Livre</span>
                         <input type="number" step="0.01" min="0" max="100" id="cfg-taxa-ml-pct" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
-                        <input type="number" step="0.01" min="0" id="cfg-taxa-ml-fixa" class="w-28 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="0.01" min="0" id="cfg-taxa-ml-fixa" oninput="atualizarAvisoTarifaFixa()" class="w-28 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="1" min="0" id="cfg-dias-ml" placeholder="0" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
 
                         <span class="text-slate-200 font-semibold">Site</span>
                         <input type="number" step="0.01" min="0" max="100" id="cfg-taxa-site-pct" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
                         <input type="number" step="0.01" min="0" id="cfg-taxa-site-fixa" class="w-28 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="1" min="0" id="cfg-dias-site" placeholder="0" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
 
                         <span class="text-slate-200 font-semibold">WhatsApp / Direto</span>
                         <input type="number" step="0.01" min="0" max="100" id="cfg-taxa-wts-pct" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
                         <input type="number" step="0.01" min="0" id="cfg-taxa-wts-fixa" class="w-28 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="1" min="0" id="cfg-dias-wts" placeholder="0" class="w-24 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 text-center focus:outline-none focus:border-indigo-500">
                     </div>
-                    <p class="text-[10px] text-slate-500">Estimativa usada até você informar o valor que realmente caiu na conta, ao marcar o pedido como "Pagamento Recebido".</p>
+                    <p id="cfg-aviso-tarifa-fixa" class="hidden text-[10px] text-amber-300 bg-amber-950/30 border border-amber-800/50 rounded-lg px-2 py-1.5"></p>
+                    <p class="text-[10px] text-slate-500">Estimativa usada até você informar o valor que realmente caiu na conta, ao marcar o recebimento no Financeiro.</p>
                 </div>
 
                 <!-- TAXAS POR FORMA DE PAGAMENTO (Site e WhatsApp) -->
@@ -1010,7 +886,7 @@
                 </div>
 
                 <div id="wrapper-despesa-impressora" class="hidden">
-                    <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Impressora</label>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Impressora <span class="font-normal text-slate-500">(upgrade ou peça de qual impressora?)</span></label>
                     <select id="input-despesa-impressora" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-rose-500"></select>
                 </div>
 
@@ -1024,6 +900,129 @@
                     <button type="submit" class="bg-rose-600 hover:bg-rose-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">Salvar Despesa</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- MODAL LANÇAMENTO DO FINANCEIRO: + SAÍDA (DESPESA / INVESTIMENTO) E + ENTRADA (APORTE, EMPRÉSTIMO...) -->
+    <div id="modal-lancamento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3 max-h-[94vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                <h3 id="lanc-titulo" class="text-sm font-bold text-white flex items-center gap-2">+ Saída</h3>
+                <button onclick="fecharModalLancamento()" class="text-slate-400 hover:text-white text-base">✕</button>
+            </div>
+
+            <form id="form-lancamento" onsubmit="salvarLancamento(event); return false;" class="space-y-3">
+                <!-- Despesa ou investimento (só na saída nova) -->
+                <div id="lanc-bloco-natureza" class="grid grid-cols-2 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1">
+                    <button type="button" data-natureza="despesa" onclick="escolherNaturezaLancamento('despesa')" class="h-7 rounded-lg text-[11px] font-semibold transition">💸 Despesa</button>
+                    <button type="button" data-natureza="investimento" onclick="escolherNaturezaLancamento('investimento')" class="h-7 rounded-lg text-[11px] font-semibold transition">📦 Investimento</button>
+                </div>
+                <p id="lanc-dica-natureza" class="text-[10px] text-slate-500 -mt-1"></p>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Descrição *</label>
+                    <input type="text" id="lanc-descricao" required autocomplete="off" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <div id="lanc-bloco-categoria" class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Categoria</label>
+                        <select id="lanc-categoria" onchange="atualizarCamposLancamento()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"></select>
+                    </div>
+                    <div id="lanc-bloco-categoria-outra" class="hidden">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Nova categoria</label>
+                        <input type="text" id="lanc-categoria-outra" placeholder="Ex: Cursos" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div id="lanc-bloco-impressora" class="hidden">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Impressora (opcional)</label>
+                        <select id="lanc-impressora" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"></select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label id="lanc-rotulo-valor" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Valor (R$) *</label>
+                        <input type="number" step="0.01" min="0" id="lanc-valor" required oninput="atualizarBlocoPagamento('lanc-bloco-pagamento')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label id="lanc-rotulo-data" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Data *</label>
+                        <input type="date" id="lanc-data" required oninput="atualizarBlocoPagamento('lanc-bloco-pagamento')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <!-- Forma de pagamento (saída nova) -->
+                <div id="lanc-bloco-pagamento"></div>
+
+                <!-- Opções da saída/entrada nova -->
+                <div id="lanc-bloco-opcoes" class="space-y-1.5">
+                    <label id="lanc-linha-pendente" class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="lanc-pendente" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-amber-500 focus:ring-0">
+                        <span id="lanc-rotulo-pendente">Ainda não paguei <span class="text-[10px] text-slate-500">(vence na data acima; fica em A pagar)</span></span>
+                    </label>
+                    <label id="lanc-linha-repete" class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="lanc-repete" onchange="atualizarCamposLancamento()" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-indigo-500 focus:ring-0">
+                        🔁 Repete todo mês <span class="text-[10px] text-slate-500">(aluguel, internet, salário...)</span>
+                    </label>
+                </div>
+
+                <!-- Edição: pago/recebido e quando -->
+                <div id="lanc-bloco-quitacao" class="hidden grid grid-cols-2 gap-2.5 items-end">
+                    <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer h-9">
+                        <input type="checkbox" id="lanc-quitado" onchange="atualizarCamposLancamento()" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-emerald-500 focus:ring-0">
+                        <span id="lanc-rotulo-quitado">Pago</span>
+                    </label>
+                    <div id="lanc-bloco-data-quitacao">
+                        <label id="lanc-rotulo-data-quitacao" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Pago em</label>
+                        <input type="date" id="lanc-data-quitacao" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Observação</label>
+                    <input type="text" id="lanc-observacao" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <p id="lanc-aviso" class="hidden text-[10px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg p-2 leading-relaxed"></p>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                    <button type="button" onclick="fecharModalLancamento()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">Cancelar</button>
+                    <button type="submit" id="lanc-botao-salvar" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DETALHE DOS CARTÕES DO FINANCEIRO (quais lançamentos formam cada número) -->
+    <div id="modal-detalhe-financeiro" onclick="if(event.target===this) fecharDetalheCartaoFinanceiro()" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-5xl rounded-2xl p-4 shadow-2xl space-y-3 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                <h3 id="fin-detalhe-titulo" class="text-sm font-bold text-white first-letter:uppercase"></h3>
+                <div class="flex items-center gap-3">
+                    <!-- Ações do cabeçalho (ex.: "Gerenciar contas fixas" no A pagar) -->
+                    <div id="fin-detalhe-acoes" class="empty:hidden"></div>
+                    <button onclick="fecharDetalheCartaoFinanceiro()" class="text-slate-400 hover:text-white text-base">✕</button>
+                </div>
+            </div>
+            <div id="fin-detalhe-corpo" class="overflow-y-auto flex-1 space-y-4 pr-1"></div>
+            <div class="flex justify-end pt-2 border-t border-slate-800">
+                <button type="button" onclick="fecharDetalheCartaoFinanceiro()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg text-xs">Fechar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CONTAS FIXAS (LISTA DOS CUSTOS FIXOS RECORRENTES) -->
+    <div id="modal-lista-fixos" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-4 shadow-2xl space-y-3 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">🔁 Contas fixas <span id="total-custos-fixos" class="text-xs font-mono text-slate-400"></span></h3>
+                <button onclick="fecharModalCustosFixos()" class="text-slate-400 hover:text-white text-base">✕</button>
+            </div>
+            <p class="text-[10px] text-slate-500">Cada conta fixa entra sozinha no extrato todo mês, como pendente, até você marcar como paga.</p>
+            <div id="lista-custos-fixos" class="text-xs overflow-y-auto flex-1"></div>
+            <div class="flex justify-between pt-2 border-t border-slate-800">
+                <button type="button" onclick="abrirModalCustoFixo()" class="px-3 py-1.5 border border-slate-700 hover:border-slate-500 text-slate-200 font-bold rounded-lg text-xs">+ Conta fixa</button>
+                <button type="button" onclick="fecharModalCustosFixos()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg text-xs">Fechar</button>
+            </div>
         </div>
     </div>
 
@@ -1072,7 +1071,7 @@
                 </div>
 
                 <p id="aviso-edicao-custo-fixo" class="hidden text-[10px] text-amber-300 bg-amber-950/30 border border-amber-800/40 rounded-lg p-2 leading-relaxed">
-                    Os meses já lançados não mudam. Se quiser corrigir o valor do mês atual, edite o lançamento em "Despesas do Mês".
+                    Os meses já lançados não mudam. Para corrigir o valor de um mês já lançado, edite o lançamento no extrato do Financeiro.
                 </p>
 
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
@@ -1084,7 +1083,7 @@
     </div>
 
     <!-- MODAL CONFIRMAR RECEBIMENTO (VALOR QUE REALMENTE CAIU NA CONTA) -->
-    <div id="modal-recebimento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
+    <div id="modal-recebimento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-3 hidden">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
                 <h3 class="text-sm font-bold text-emerald-300 flex items-center gap-2">💰 Confirmar Recebimento</h3>
@@ -1097,6 +1096,11 @@
                 <label id="label-valor-liquido" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Valor que caiu na conta (R$)</label>
                 <input type="number" step="0.01" min="0" id="input-valor-liquido" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-sm text-emerald-300 font-bold focus:outline-none focus:border-emerald-500">
                 <p id="ajuda-valor-liquido" class="text-[10px] text-slate-500 mt-1 leading-relaxed"></p>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Recebido em</label>
+                <input type="date" id="input-data-recebimento" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500">
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
@@ -1144,7 +1148,7 @@
 
     <!-- MODAL IMPRESSORA (NOVA / EDITAR) -->
     <div id="modal-impressora" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3 max-h-[92vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
                 <h3 id="modal-impressora-titulo" class="text-sm font-bold text-white flex items-center gap-2">🖨️ Nova Impressora</h3>
                 <button onclick="fecharModalImpressora()" class="text-slate-400 hover:text-white text-base">✕</button>
@@ -1165,13 +1169,41 @@
                     <textarea id="input-impressora-obs" rows="2" placeholder="Ex: Comprada em 03/2026, bico atual 0.4mm" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"></textarea>
                 </div>
 
-                <p class="text-[10px] text-purple-300/90 bg-purple-950/20 border border-purple-900/40 rounded-lg p-2 leading-relaxed">
-                    📦 O valor de compra da impressora é lançado em <strong>Despesas & Investimentos → + Investimento</strong>, escolhendo esta impressora.
-                </p>
-                <label class="flex items-center gap-2 text-xs text-slate-300 font-medium cursor-pointer">
-                    <input type="checkbox" id="input-impressora-ativa" checked class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-indigo-600 focus:ring-0">
-                    Em uso
-                </label>
+                <!-- COMPRA DA IMPRESSORA: vira investimento em Despesas (entrada paga + parcelas pendentes) -->
+                <div id="secao-compra-impressora" class="bg-purple-950/20 border border-purple-900/40 rounded-xl p-2.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold text-purple-300">💰 Compra da impressora</span>
+                        <label id="rotulo-sem-compra-impressora" class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" title="Ganhou, já era sua ou não quer lançar o valor">
+                            <input type="checkbox" id="input-impressora-sem-compra" onchange="atualizarSecaoCompraImpressora()" class="w-3.5 h-3.5 rounded border-slate-800 bg-slate-950 text-purple-500 focus:ring-0">
+                            Não lançar compra (ganhei / sem custo)
+                        </label>
+                    </div>
+
+                    <!-- Compra já lançada (na edição): resumo + refazer -->
+                    <div id="resumo-compra-impressora" class="hidden"></div>
+
+                    <div id="campos-compra-impressora" class="space-y-2.5">
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Valor total (R$) *</label>
+                                <input type="number" step="0.01" min="0" id="input-impressora-valor" placeholder="Ex: 3500" oninput="atualizarBlocoPagamento('bloco-pagamento-impressora')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Data da compra *</label>
+                                <input type="date" id="input-impressora-data-compra" oninput="atualizarBlocoPagamento('bloco-pagamento-impressora')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                            </div>
+                        </div>
+                        <div id="bloco-pagamento-impressora"></div>
+                    </div>
+                    <p id="nota-sem-compra-impressora" class="hidden text-[10px] text-slate-500">Nada será lançado em Despesas. Dá para lançar a compra depois, pelo ✏️ da impressora.</p>
+                </div>
+                <div class="space-y-1.5">
+                    <label class="flex items-center gap-2 text-xs text-slate-300 font-medium cursor-pointer" title="Desmarque se a impressora foi vendida ou aposentada">
+                        <input type="checkbox" id="input-impressora-ativa" checked class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-indigo-600 focus:ring-0">
+                        Em uso <span class="text-[10px] font-normal text-slate-500">(desmarque se foi vendida ou aposentada)</span>
+                    </label>
+                    <p class="text-[10px] text-slate-500">Para parar a impressora por manutenção, use a 🔧 na linha dela.</p>
+                </div>
 
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
                     <button type="button" onclick="fecharModalImpressora()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">Cancelar</button>
@@ -1182,7 +1214,7 @@
     </div>
 
     <!-- MODAL MANUTENÇÃO (NOVA / EDITAR) -->
-    <div id="modal-manutencao" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
+    <div id="modal-manutencao" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[55] flex items-center justify-center p-3 hidden">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-4 shadow-2xl space-y-3 max-h-[92vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
                 <h3 id="modal-manutencao-titulo" class="text-sm font-bold text-white flex items-center gap-2">🔧 Registrar Manutenção</h3>
@@ -1192,25 +1224,32 @@
             <form id="form-manutencao" onsubmit="salvarManutencao(event); return false;" class="space-y-3">
                 <input type="hidden" id="input-manutencao-id">
 
+                <!-- A impressora vem da linha clicada (o nome aparece no título) -->
+                <input type="hidden" id="input-manutencao-impressora">
+
                 <div class="grid grid-cols-3 gap-2.5">
-                    <div class="col-span-2">
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Impressora *</label>
-                        <select id="input-manutencao-impressora" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"></select>
-                    </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Data *</label>
                         <input type="date" id="input-manutencao-data" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
-                </div>
-
-                <div class="grid grid-cols-3 gap-2.5">
-                    <div>
+                    <div class="col-span-2">
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Tipo *</label>
                         <select id="input-manutencao-tipo" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"></select>
                     </div>
-                    <div class="col-span-2">
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">O que foi feito *</label>
-                        <input type="text" id="input-manutencao-descricao" required placeholder="Ex: Lubrificação dos eixos X e Y" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <!-- Parar a impressora: ela não recebe impressões até ser liberada (✓ na linha dela) -->
+                <label id="bloco-manutencao-parada" class="flex items-start gap-2 bg-amber-950/20 border border-amber-900/40 rounded-xl p-2.5 cursor-pointer">
+                    <input type="checkbox" id="input-manutencao-parada" class="mt-0.5 w-4 h-4 rounded border-slate-800 bg-slate-950 text-amber-500 focus:ring-0">
+                    <span class="text-xs text-slate-200 font-semibold">A impressora fica parada
+                        <span class="block text-[10px] font-normal text-slate-400">Não recebe impressões até você liberar (✓ na linha dela). Ao liberar, dá para contar como resolveu.</span>
+                    </span>
+                </label>
+
+                <div class="grid grid-cols-1 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">O que aconteceu / o que foi feito *</label>
+                        <input type="text" id="input-manutencao-descricao" required placeholder="Ex: Lubrificação dos eixos X e Y · Bico entupido" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                 </div>
 
@@ -1226,7 +1265,7 @@
 
                 <!-- GASTO OPCIONAL (VIRA DESPESA "MANUTENÇÃO & PEÇAS" NO FINANCEIRO) -->
                 <div id="wrapper-manutencao-gasto" class="bg-amber-950/20 border border-amber-900/40 rounded-xl p-2.5 space-y-2">
-                    <span class="block text-[11px] font-bold text-amber-300">🛒 Teve gasto nesta manutenção? (opcional)</span>
+                    <span class="block text-[11px] font-bold text-amber-300">🛒 Comprou peça ou insumo? (opcional)</span>
                     <div class="grid grid-cols-3 gap-2">
                         <input type="text" id="input-manutencao-gasto-item" placeholder="Item (ex: Bico 0.4mm)" class="col-span-2 bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
                         <input type="number" step="0.01" min="0" id="input-manutencao-gasto-valor" placeholder="R$" class="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500">
@@ -1242,6 +1281,38 @@
         </div>
     </div>
 
+    <!-- MODAL HISTÓRICO DA IMPRESSORA (MESMO PADRÃO DO HISTÓRICO DE FILAMENTO) -->
+    <div id="modal-historico-impressora" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-2xl p-4 shadow-2xl space-y-3 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                <h3 class="text-base font-bold text-white flex items-center gap-2"><span class="text-indigo-300"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l2 2M3.05 11a9 9 0 1 1 .5 4M3 20v-5h5"/></svg></span> Histórico — <span id="historico-impressora-nome" class="text-indigo-300"></span></h3>
+                <button onclick="fecharModalHistoricoImpressora()" class="text-slate-400 hover:text-white text-lg">✕</button>
+            </div>
+
+            <div id="historico-impressora-resumo" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]"></div>
+
+            <div class="overflow-auto flex-1">
+                <table class="tabela-centralizada w-full text-left text-xs text-slate-300">
+                    <thead class="text-[10px] text-slate-500 uppercase border-b border-slate-800">
+                        <tr>
+                            <th class="py-1.5 px-2">Data</th>
+                            <th class="py-1.5 px-2">Tipo</th>
+                            <th class="py-1.5 px-2">O que aconteceu</th>
+                            <th class="py-1.5 px-2 text-right">Gasto</th>
+                            <th class="py-1.5 px-2 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historico-impressora-body" class="divide-y divide-slate-800/60"></tbody>
+                </table>
+            </div>
+
+            <div class="flex justify-between items-center pt-2 border-t border-slate-800">
+                <button type="button" id="btn-historico-nova-manutencao" class="px-3 py-2 border border-slate-700 hover:border-slate-500 text-slate-200 font-bold rounded-lg text-xs transition">🔧 + Manutenção</button>
+                <button type="button" onclick="fecharModalHistoricoImpressora()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg text-xs transition">Fechar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL NOVO PEDIDO -->
     <div id="modal-novo-pedido" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3 max-h-[95vh] overflow-y-auto">
@@ -1251,10 +1322,13 @@
             </div>
 
             <form id="form-pedido" onsubmit="salvarNovoPedido(event)" class="space-y-2.5">
+                <!-- Aba Brindes e Testes: o mesmo campo vira "Tipo" e lista só Brinde e Teste -->
+                <input type="hidden" id="input-tipo-pedido" value="venda">
+
                 <div class="grid grid-cols-4 gap-2">
-                    <div class="col-span-3">
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Canal de Venda *</label>
-                        <select id="input-origem" required onchange="ajustarCodigoPorCanal('input-origem', 'input-codigo'); ajustarFretePorCanal(); ajustarPagamentoPorCanal('input'); autoPreencherProduto()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
+                    <div id="bloco-canal-novo" class="col-span-3">
+                        <label id="rotulo-canal-novo" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Canal de Venda *</label>
+                        <select id="input-origem" required onchange="aoTrocarCanalNovoPedido()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                             <option value="Shopee">Shopee</option>
                             <option value="Mercado Livre">Mercado Livre</option>
                             <option value="Site">Site</option>
@@ -1263,33 +1337,36 @@
                     </div>
                     <div class="col-span-1">
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Qtd (un) *</label>
-                        <input type="number" id="input-unidades" value="1" min="1" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 font-bold text-center">
+                        <input type="number" id="input-unidades" value="1" min="1" required oninput="atualizarAvisoProntaEntrega(); atualizarTotalItensPedido()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 font-bold text-center">
                     </div>
                 </div>
 
                 <div>
                     <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Selecione o Produto (Catálogo) *</label>
-                    <select id="input-produto-sku" onchange="autoPreencherProduto()" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
+                    <select id="input-produto-sku" onchange="autoPreencherProduto(); atualizarAvisoProntaEntrega(); aoEscolherProdutoPrincipal()" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                         <option value="">-- Escolha um Produto --</option>
                     </select>
+                    <p id="info-pronta-entrega-novo" class="hidden mt-1 text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-700/40 rounded-lg px-2 py-1"></p>
+                    <!-- Cores do produto: vêm do cadastro com os gramas; troque se o cliente pediu outra cor -->
+                    <div id="pedido-filamentos-principal" class="mt-1.5"></div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2.5">
+                <div id="grade-cliente-novo" class="grid grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Nome do Cliente *</label>
+                        <label id="rotulo-cliente-novo" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Nome do Cliente *</label>
                         <input type="text" id="input-cliente" required placeholder="Ex: Dean Winchester" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                     </div>
-                    <div>
+                    <div id="campo-codigo-novo">
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Código do Pedido (marketplace)</label>
                         <input type="text" id="input-codigo" placeholder="Ex: #SHP-9821" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 read-only:opacity-70 read-only:cursor-not-allowed">
                     </div>
                 </div>
 
                 <!-- Valor vem do catálogo e fica travado; "Valor personalizado" libera para promoções -->
-                <div class="grid grid-cols-2 gap-2.5">
+                <div id="bloco-valor-novo" class="grid grid-cols-2 gap-2.5">
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Valor Unitário (R$) *</label>
-                        <input type="number" step="0.01" min="0" id="input-valor" required readonly placeholder="Escolha o produto" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 read-only:opacity-70 read-only:cursor-not-allowed">
+                        <input type="number" step="0.01" min="0" id="input-valor" oninput="atualizarTotalItensPedido()" required readonly placeholder="Escolha o produto" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 read-only:opacity-70 read-only:cursor-not-allowed">
                         <p id="info-valor-catalogo" class="text-[10px] text-slate-500 mt-0.5"></p>
                     </div>
                     <div class="flex items-center">
@@ -1297,6 +1374,15 @@
                             <input type="checkbox" id="check-valor-personalizado" onchange="alternarValorPersonalizado()" class="accent-indigo-500">
                             Valor personalizado
                         </label>
+                    </div>
+                </div>
+
+                <!-- MAIS PRODUTOS NO MESMO PEDIDO: cada produto vira um card com o mesmo número (Pedido nº 45 · 1/3, 2/3...) -->
+                <div id="bloco-itens-extras" class="space-y-2">
+                    <div id="pedido-itens-extras" class="space-y-2"></div>
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" onclick="adicionarItemExtraPedido()" class="h-7 px-2.5 bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/40 rounded-lg text-indigo-300 text-[11px] font-bold transition">+ Adicionar produto</button>
+                        <span id="pedido-total-itens" class="text-[11px] text-slate-400"></span>
                     </div>
                 </div>
 
@@ -1339,15 +1425,15 @@
                         <input type="date" id="input-data-pedido" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Prazo de Envio *</label>
+                        <label id="rotulo-prazo-novo" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Prazo de Envio *</label>
                         <input type="date" id="input-prazo" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                     </div>
                 </div>
 
-                <!-- Frete só existe para Site e WhatsApp, e é informado ao clicar em "Enviar" -->
+                <!-- Frete: Site, WhatsApp e Brinde informam ao clicar em "Enviar"; marketplaces já descontam do repasse -->
                 <div id="campo-frete-novo-pedido" class="hidden">
                     <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Frete pago por você (R$)</label>
-                    <input type="text" disabled placeholder="Informado na hora do envio, junto com o rastreio" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 opacity-60 cursor-not-allowed">
+                    <input type="text" id="input-frete-novo-aviso" disabled placeholder="Informado na hora do envio, junto com o rastreio" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 opacity-60 cursor-not-allowed">
                 </div>
 
                 <div>
@@ -1357,7 +1443,7 @@
 
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
                     <button type="button" onclick="fecharModalNovoPedido()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">Cancelar</button>
-                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-lg text-xs">Salvar Pedido</button>
+                    <button type="submit" id="btn-salvar-novo-pedido" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-lg text-xs">Salvar Pedido</button>
                 </div>
             </form>
         </div>
@@ -1394,12 +1480,17 @@
                         </button>
                     </div>
                     <div id="detalhe-pedido-info"></div>
+                    <!-- Histórico do pedido: quem mexeu, quando e o que mudou (gravado pelo banco) -->
+                    <details id="detalhe-pedido-historico" class="mt-3 border-t border-slate-800 pt-2 group">
+                        <summary class="cursor-pointer select-none text-[11px] font-bold uppercase tracking-wide text-slate-400 hover:text-slate-200">Histórico <span id="detalhe-pedido-historico-qtd" class="font-normal normal-case text-slate-500"></span></summary>
+                        <div id="detalhe-pedido-historico-lista" class="mt-2 space-y-1 text-[11px]"></div>
+                    </details>
 
                     <form id="form-editar-pedido" onsubmit="salvarEdicaoPedido(event)" class="hidden space-y-2.5">
                         <input type="hidden" id="input-editar-id">
 
                         <div class="grid grid-cols-4 gap-2">
-                            <div class="col-span-3">
+                            <div id="bloco-editar-canal" class="col-span-3">
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Canal de Venda *</label>
                                 <select id="input-editar-origem" required onchange="ajustarCodigoPorCanal('input-editar-origem', 'input-editar-codigo'); ajustarPagamentoPorCanal('input-editar'); ajustarValorPorCanalEdicao()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                                     <option value="Shopee">Shopee</option>
@@ -1408,18 +1499,18 @@
                                     <option value="WhatsApp">WhatsApp / Venda Direta</option>
                                 </select>
                             </div>
-                            <div class="col-span-1">
+                            <div id="bloco-editar-qtd" class="col-span-1">
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Qtd (un) *</label>
                                 <input type="number" id="input-editar-unidades" value="1" min="1" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 font-bold text-center">
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-2 gap-2">
+                        <div id="grade-editar-cliente" class="grid grid-cols-2 gap-2">
                             <div>
-                                <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Nome do Cliente *</label>
+                                <label id="rotulo-editar-cliente" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Nome do Cliente *</label>
                                 <input type="text" id="input-editar-cliente" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                             </div>
-                            <div>
+                            <div id="campo-editar-codigo">
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Código do Pedido (marketplace)</label>
                                 <input type="text" id="input-editar-codigo" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 read-only:opacity-70 read-only:cursor-not-allowed">
                             </div>
@@ -1431,7 +1522,7 @@
                                 <input type="date" id="input-editar-data-pedido" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                             </div>
                             <div>
-                                <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Prazo de Envio *</label>
+                                <label id="rotulo-editar-prazo" class="block text-[11px] font-semibold text-slate-400 mb-0.5">Prazo de Envio *</label>
                                 <input type="date" id="input-editar-prazo" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                             </div>
                             <!-- Só aparece para pedidos já enviados (Enviado / Pagamento Recebido) -->
@@ -1452,9 +1543,9 @@
                             <textarea id="input-editar-obs" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100"></textarea>
                         </div>
 
-                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Valores do pedido</p>
+                        <p id="titulo-editar-valores" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Valores do pedido</p>
                         <div class="grid grid-cols-3 gap-2">
-                            <div>
+                            <div id="campo-editar-valor">
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Valor unit. (R$) *</label>
                                 <input type="number" step="0.01" min="0" id="input-editar-valor" required readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 read-only:opacity-70 read-only:cursor-not-allowed">
                                 <label title="Marque para digitar outro valor (promoção, desconto, preço combinado)" class="flex items-center gap-1 text-[10px] font-semibold text-slate-400 cursor-pointer select-none mt-1">
@@ -1467,7 +1558,7 @@
                                 <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Frete pago (R$)</label>
                                 <input type="number" step="0.01" min="0" id="input-editar-frete" placeholder="0,00" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">
                             </div>
-                            <div>
+                            <div id="campo-editar-liquido">
                                 <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 mb-0.5 cursor-pointer select-none">
                                     <input type="checkbox" id="check-editar-liquido" onchange="alternarCampoLiquido()" class="accent-emerald-500">
                                     <span id="rotulo-editar-liquido">Caiu na conta (R$)</span>
@@ -1628,7 +1719,7 @@
     <div id="modal-novo-produto" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
-                <h3 id="modal-produto-titulo" class="text-base font-bold text-white flex items-center gap-2">📦 Cadastrar Novo Produto (SKU)</h3>
+                <h3 id="modal-produto-titulo" class="text-base font-bold text-white flex items-center gap-2">📦 Cadastrar Novo Produto</h3>
                 <button onclick="fecharModalNovoProduto()" class="text-slate-400 hover:text-white text-lg">✕</button>
             </div>
 
@@ -1679,37 +1770,20 @@
                     </div>
                 </div>
 
+                <!-- FILAMENTOS DA PEÇA: cada um com os gramas (o fatiador mostra quanto vai de cada cor). Peso total = soma -->
                 <div class="space-y-1.5 pt-1">
-                    <label class="block text-[11px] font-semibold text-slate-400">Insumo(s) / Cores (AMS)</label>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <button type="button" onclick="toggleInputInsumo()" class="h-8 px-2.5 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/50 rounded-lg text-indigo-300 text-xs font-bold transition flex items-center gap-1 shrink-0">
-                            <span>+</span>
-                            <span class="text-[11px]">Adicionar Insumo</span>
-                        </button>
-
-                        <div id="wrapper-input-insumo" class="hidden relative">
-                            <input type="text" id="input-prod-insumo" list="lista-insumos-sugeridos" placeholder="Buscar ou digitar..." class="w-48 bg-slate-950 border border-indigo-500 rounded-lg p-1.5 text-xs text-slate-100 focus:outline-none">
-                            <datalist id="lista-insumos-sugeridos">
-                                <option value="PLA Preto Matte"></option>
-                                <option value="PLA Branco Matte"></option>
-                                <option value="PLA Cinza"></option>
-                                <option value="PLA Vermelho"></option>
-                                <option value="PLA Azul"></option>
-                                <option value="PLA Verde"></option>
-                                <option value="PLA Amarelo"></option>
-                                <option value="PLA Silk Dourado"></option>
-                                <option value="PLA Silk Prata"></option>
-                                <option value="PETG Preto"></option>
-                                <option value="PETG Transparente"></option>
-                                <option value="ABS Preto"></option>
-                            </datalist>
-                        </div>
-
-                        <div id="container-tags-insumos" class="flex flex-wrap items-center gap-1.5"></div>
+                    <div class="flex items-center justify-between">
+                        <label class="block text-[11px] font-semibold text-slate-400">Filamentos da peça (gramas de cada um)</label>
+                        <button type="button" onclick="adicionarFilamentoProduto()" class="h-7 px-2.5 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/50 rounded-lg text-indigo-300 text-[11px] font-bold transition">+ Adicionar filamento</button>
                     </div>
+                    <div id="prod-filamentos-linhas" class="space-y-1.5"></div>
+                    <p class="text-[10px] text-slate-500">Os gramas de cada cor aparecem no fatiador (Bambu Studio, Orca) ou na página do modelo. No pedido dá para trocar a cor, mantendo os gramas.</p>
+                    <!-- Compatibilidade: o texto de insumo continua sendo gravado a partir da lista acima -->
+                    <input type="hidden" id="input-prod-insumo">
+                    <div id="container-tags-insumos" class="hidden"></div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-2.5">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Tempo Impr.</label>
                         <input type="hidden" id="input-prod-tempo">
@@ -1725,12 +1799,16 @@
                         </div>
                     </div>
                     <div>
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Peso (g)</label>
-                        <input type="number" id="input-prod-peso" oninput="atualizarPrecificacaoModal()" placeholder="Ex: 120" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5" title="Soma dos gramas dos filamentos da peça">Peso total (g)</label>
+                        <input type="number" id="input-prod-peso" readonly tabindex="-1" placeholder="soma dos filamentos" class="w-full bg-slate-950/60 border border-slate-800 rounded-lg p-2 text-xs text-slate-300 cursor-not-allowed focus:outline-none">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Estoque Pronta-Entrega</label>
-                        <input type="number" id="input-prod-estoque" placeholder="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5" title="Seu tempo de trabalho manual por peça: lixar, pintar, montar, embalar. Entra no custo pelo valor da hora dos Parâmetros.">Trabalho manual (min)</label>
+                        <input type="number" id="input-prod-trabalho" min="0" step="1" oninput="atualizarPrecificacaoModal()" placeholder="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5" title="Para produzir peças para o estoque, crie um 📦 Estoque na aba Produção Interna: assim o filamento sai do carretel e o custo de cada peça fica registrado. Mude o número aqui só para corrigir a contagem.">Estoque Pronta-Entrega ⓘ</label>
+                        <input type="number" id="input-prod-estoque" placeholder="0" min="0" title="Produzir para o estoque: aba 🏭 Produção Interna → 📦 Estoque. Aqui, só para corrigir a contagem." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                 </div>
 
@@ -1804,7 +1882,7 @@
     <div id="modal-editar-filamento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
-                <h3 class="text-base font-bold text-white flex items-center gap-2">✏️ Editar Filamento</h3>
+                <h3 class="text-base font-bold text-white flex items-center gap-2"><span class="text-slate-300"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.8 2.8 0 0 0-4-4L4 16v4M13.5 6.5l4 4"/></svg></span> Editar Filamento</h3>
                 <button onclick="fecharModalEditarFilamento()" class="text-slate-400 hover:text-white text-lg">✕</button>
             </div>
 
@@ -1828,13 +1906,13 @@
                         <input type="number" min="0" id="input-editar-filamento-minimo" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Ajuste de Saldo (g)</label>
-                        <input type="number" step="0.01" id="input-editar-filamento-peso" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5" title="Usado na pesagem do ⚖️ Ajustar: a balança mostra filamento + carretel">Carretel vazio (g)</label>
+                        <input type="number" min="0" step="1" id="input-editar-filamento-tara" placeholder="Ex: 200" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                 </div>
 
                 <p class="text-[10px] text-slate-500 leading-relaxed bg-slate-950/60 border border-slate-800 rounded-lg p-2">
-                    Use o <strong class="text-slate-400">Ajuste de Saldo</strong> só para corrigir o estoque depois de pesar os carretéis. Filamento comprado entra por <strong class="text-slate-400">+ Compra</strong>, que também atualiza o custo médio.
+                    O saldo não muda por aqui. Para corrigir o saldo (pesagem, carretel que acabou, material perdido) use o botão <strong class="text-slate-400">Ajuste</strong> na linha do filamento: fica registrado no histórico. Filamento comprado entra por <strong class="text-slate-400">+ Compra</strong>.
                 </p>
 
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
@@ -1847,19 +1925,45 @@
 
     <!-- MODAL REGISTRAR COMPRA DE FILAMENTO -->
     <div id="modal-compra-filamento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3 max-h-[94vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
-                <h3 class="text-base font-bold text-white flex items-center gap-2">🛒 Registrar Compra — <span id="compra-filamento-nome" class="text-indigo-300"></span></h3>
+                <h3 class="text-base font-bold text-white flex items-center gap-2"><span class="text-emerald-300"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12.5 17H6V3H4M6 5l14 1-.86 6M16.5 13H6M16 19h6M19 16v6"/></svg></span> Adicionar Filamento</h3>
                 <button onclick="fecharModalCompraFilamento()" class="text-slate-400 hover:text-white text-lg">✕</button>
             </div>
 
+            <!-- Uma entrada só: o sistema reconhece pelo material + cor se o filamento já existe
+                 (a compra soma no saldo dele) ou se é novo (cadastra junto com a compra) -->
             <form id="form-compra-filamento" onsubmit="salvarCompraFilamento(event); return false;" class="space-y-3">
                 <input type="hidden" id="input-compra-filamento-id">
 
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Material *</label>
+                        <input type="text" id="input-compra-material" list="lista-materiais-filamento" required autocomplete="off" placeholder="Ex: PLA" oninput="identificarFilamentoDaEntrada()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <datalist id="lista-materiais-filamento"></datalist>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Cor *</label>
+                        <input type="text" id="input-compra-cor" list="lista-cores-filamento" required autocomplete="off" placeholder="Ex: Preto Matte" oninput="identificarFilamentoDaEntrada()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <datalist id="lista-cores-filamento"></datalist>
+                    </div>
+                </div>
+
+                <!-- Etiqueta: "já existe no estoque" ou "filamento novo" -->
+                <div id="status-entrada-filamento" class="hidden"></div>
+
+                <!-- Só aparece para filamento novo -->
+                <div id="bloco-entrada-minimo" class="hidden w-1/2 pr-1.5">
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Estoque Mínimo (g)</label>
+                    <input type="number" id="input-compra-minimo" min="0" placeholder="200" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <div class="border-t border-slate-800"></div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Data da Compra *</label>
-                        <input type="date" id="input-compra-data" required class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <input type="date" id="input-compra-data" required oninput="atualizarBlocoPagamento('bloco-pagamento-filamento')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Marca</label>
@@ -1875,7 +1979,7 @@
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Valor Pago (R$) *</label>
-                        <input type="number" step="0.01" min="0" id="input-compra-valor" required placeholder="Ex: 89.90" oninput="atualizarPreviaCompraFilamento()" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <input type="number" step="0.01" min="0" id="input-compra-valor" required placeholder="Ex: 89.90" oninput="atualizarPreviaCompraFilamento(); atualizarBlocoPagamento('bloco-pagamento-filamento')" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                 </div>
 
@@ -1887,13 +1991,12 @@
                 <!-- PRÉVIA DO EFEITO DA COMPRA NO ESTOQUE -->
                 <div id="previa-compra-filamento" class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1 font-mono"></div>
 
-                <p class="text-[10px] text-purple-200/90 bg-purple-950/30 border border-purple-800/50 rounded-lg p-2 leading-relaxed">
-                    📦 <strong>Esta compra é um investimento.</strong> Ela aparece automaticamente em <strong>Despesas & Investimentos</strong> (na data da compra) — não precisa lançar de novo lá.
-                </p>
+                <!-- FORMA DE PAGAMENTO: à vista, parcelado ou entrada + parcelas (vira lançamentos em Despesas) -->
+                <div id="bloco-pagamento-filamento"></div>
 
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
                     <button type="button" onclick="fecharModalCompraFilamento()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">Cancelar</button>
-                    <button type="submit" id="btn-salvar-compra-filamento" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs">Registrar Compra</button>
+                    <button type="submit" id="btn-salvar-compra-filamento" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs">Adicionar ao estoque</button>
                 </div>
             </form>
         </div>
@@ -1903,22 +2006,22 @@
     <div id="modal-historico-filamento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 hidden">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl p-4 shadow-2xl space-y-3 max-h-[90vh] flex flex-col">
             <div class="flex justify-between items-center border-b border-slate-800 pb-2">
-                <h3 class="text-base font-bold text-white flex items-center gap-2">📜 Histórico de Compras — <span id="historico-filamento-nome" class="text-indigo-300"></span></h3>
+                <h3 class="text-base font-bold text-white flex items-center gap-2"><span class="text-indigo-300"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l2 2M3.05 11a9 9 0 1 1 .5 4M3 20v-5h5"/></svg></span> Histórico — <span id="historico-filamento-nome" class="text-indigo-300"></span></h3>
                 <button onclick="fecharModalHistoricoFilamento()" class="text-slate-400 hover:text-white text-lg">✕</button>
             </div>
 
-            <div id="historico-filamento-resumo" class="grid grid-cols-3 gap-2 text-center text-[11px]"></div>
+            <div id="historico-filamento-resumo" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]"></div>
 
             <div class="overflow-auto flex-1">
-                <table class="w-full text-left text-xs text-slate-300">
+                <table class="tabela-centralizada w-full text-left text-xs text-slate-300">
                     <thead class="text-[10px] text-slate-500 uppercase border-b border-slate-800">
                         <tr>
                             <th class="py-1.5 px-2">Data</th>
-                            <th class="py-1.5 px-2">Marca</th>
+                            <th class="py-1.5 px-2">Movimento</th>
                             <th class="py-1.5 px-2 text-right">Peso</th>
                             <th class="py-1.5 px-2 text-right">Valor</th>
                             <th class="py-1.5 px-2 text-right">R$/kg</th>
-                            <th class="py-1.5 px-2">Fornecedor</th>
+                            <th class="py-1.5 px-2">Fornecedor / motivo</th>
                             <th class="py-1.5 px-2 text-right">Ação</th>
                         </tr>
                     </thead>
@@ -1936,12 +2039,14 @@
     <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
     <!-- CARREGAMENTO DOS MÓDULOS JS -->
+    <script src="assets/js/modules/dialogo.js"></script>
     <script src="assets/js/modules/auth.js"></script>
     <script src="assets/js/modules/pedidos.js"></script>
     <script src="assets/js/modules/produtos.js"></script>
     <script src="assets/js/modules/filamentos.js"></script>
     <script src="assets/js/modules/financas.js"></script>
     <script src="assets/js/modules/despesas.js"></script>
+    <script src="assets/js/modules/financeiro.js"></script>
     <script src="assets/js/modules/manutencao.js"></script>
     <script src="assets/js/modules/realtime.js"></script>
 
@@ -1949,27 +2054,35 @@
         // toggleAccordion fica em assets/js/modules/financas.js
 
         function trocarAba(nomeAba) {
+            // Lembra a aba aberta para o refresh (F5) voltar nela. sessionStorage: some ao fechar a aba do navegador,
+            // então abrir o sistema de novo (ou entrar pelo login) começa na Gestão de Pedidos.
+            try { sessionStorage.setItem('ilumy_aba_atual', nomeAba); } catch (_) {}
             document.getElementById('aba-pedidos').classList.add('hidden');
             document.getElementById('aba-catalogo').classList.add('hidden');
             document.getElementById('aba-estoque').classList.add('hidden');
-            document.getElementById('aba-financas').classList.add('hidden');
             document.getElementById('aba-manutencao').classList.add('hidden');
-            document.getElementById('aba-despesas').classList.add('hidden');
+            document.getElementById('aba-financeiro').classList.add('hidden');
 
-            const botoes = ['nav-pedidos', 'nav-catalogo', 'nav-estoque', 'nav-financas', 'nav-manutencao', 'nav-despesas'];
+            // "brindes" usa a mesma tela de pedidos, mostrando o quadro de brindes e testes
+            const abaReal = nomeAba === 'brindes' ? 'pedidos' : nomeAba;
+            if ((abaReal === 'pedidos') && typeof definirQuadroPedidos === 'function') {
+                definirQuadroPedidos(nomeAba === 'brindes' ? 'brindes' : 'vendas');
+            }
+
+            const botoes = ['nav-pedidos', 'nav-brindes', 'nav-catalogo', 'nav-estoque', 'nav-manutencao', 'nav-financeiro'];
             botoes.forEach(id => {
                 const btn = document.getElementById(id);
                 if (btn) {
-                    btn.className = "md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60";
+                    btn.className = "md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition text-slate-400 hover:text-slate-100 hover:bg-slate-800/60";
                 }
             });
 
-            const abaAlvo = document.getElementById(`aba-${nomeAba}`);
+            const abaAlvo = document.getElementById(`aba-${abaReal}`);
             const btnAlvo = document.getElementById(`nav-${nomeAba}`);
 
             if (abaAlvo) abaAlvo.classList.remove('hidden');
             if (btnAlvo) {
-                btnAlvo.className = "md:flex-1 flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-lg shadow-indigo-600/20";
+                btnAlvo.className = "md:flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-lg shadow-indigo-600/20";
             }
         }
     </script>

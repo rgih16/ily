@@ -30,14 +30,12 @@ function mesSelecionadoDespesas() {
 
 // Mês de referência para valores padrão dos modais: o da aba que estiver aberta
 function mesDeReferenciaAtual() {
-    const abaDespesasVisivel = !document.getElementById('aba-despesas')?.classList.contains('hidden');
-    return abaDespesasVisivel ? mesSelecionadoDespesas() : mesSelecionadoFinancas();
+    return mesSelecionadoFinancas(); // mês aberto na aba Financeiro
 }
 
 // Recarrega as telas que mostram despesas depois de qualquer alteração
 async function atualizarTelasDeDespesas() {
-    if (!document.getElementById('aba-despesas')?.classList.contains('hidden')) await carregarAbaDespesas();
-    if (!document.getElementById('aba-financas')?.classList.contains('hidden') && typeof carregarDadosFinanceiros === 'function') await carregarDadosFinanceiros();
+    if (typeof carregarDadosFinanceiros === 'function') await carregarDadosFinanceiros(); // só recarrega se a aba Financeiro estiver aberta
     if (!document.getElementById('aba-manutencao')?.classList.contains('hidden') && typeof carregarDadosManutencao === 'function') await carregarDadosManutencao();
 }
 
@@ -96,21 +94,17 @@ async function carregarAbaDespesas() {
     const anoMes = mesSelecionadoDespesas();
     try {
         const client = obterSupabaseClient();
-        const [doMes, { data: pendentes, error: errPendentes }, { data: compras, error: errCompras }, { data: filamentos }] = await Promise.all([
+        const [doMes, { data: pendentes, error: errPendentes }] = await Promise.all([
             carregarDespesasDoMes(anoMes),
-            client.from('despesas').select('*').eq('pago', false).lte('data', ultimoDiaDoMes(anoMes)).order('data', { ascending: true }),
-            client.from('filamento_compras').select('*').gte('data_compra', `${anoMes}-01`).lte('data_compra', ultimoDiaDoMes(anoMes)).order('data_compra', { ascending: true }),
-            client.from('filamentos').select('id, material, cor')
+            client.from('despesas').select('*').eq('pago', false).lte('data', ultimoDiaDoMes(anoMes)).order('data', { ascending: true })
         ]);
         if (errPendentes) throw errPendentes;
-        if (errCompras) console.warn('Aviso ao carregar compras de filamento:', errCompras.message);
 
-        const nomePorId = {};
-        (filamentos || []).forEach(f => { nomePorId[f.id] = `${f.material || ''} ${f.cor || ''}`.trim(); });
-        listaComprasFilamentoMesGlobal = (compras || []).map(c => ({ ...c, nome_filamento: nomePorId[c.filamento_id] || 'Filamento excluído' }));
-
-        listaDespesasMesGlobal = doMes;
-        listaContasAPagarGlobal = (pendentes || []).filter(d => Number(d.valor) > 0 && d.categoria !== CATEGORIA_INVESTIMENTO);
+        // Filamento: pagamentos das compras (à vista, entrada e parcelas) que vencem neste mês
+        listaComprasFilamentoMesGlobal = doMes.filter(d => d.categoria === CATEGORIA_FILAMENTO);
+        listaDespesasMesGlobal = doMes.filter(d => d.categoria !== CATEGORIA_FILAMENTO);
+        // Contas a pagar inclui as parcelas de compras (impressora e filamento): o usuário marca cada uma ao pagar
+        listaContasAPagarGlobal = (pendentes || []).filter(d => Number(d.valor) > 0);
         renderizarAbaDespesas();
     } catch (err) {
         console.error('Erro ao carregar contas e despesas:', err.message || err);
@@ -134,14 +128,20 @@ function itemDespesaHtml(d, { mostrarVencimento = false } = {}) {
                     <span class="text-[10px] font-mono ${vencida ? 'text-red-400 font-bold' : 'text-slate-500'}">${mostrarVencimento ? 'vence ' : ''}${dataCurtaBR(d.data)}${vencida ? ' · vencida' : ''}</span>
                     <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${CORES_CATEGORIA[d.categoria] || CORES_CATEGORIA['Outros']}">${escaparHtml(d.categoria)}</span>
                     ${impressora ? `<span class="text-[9px] text-slate-400">🖨️ ${escaparHtml(impressora.nome)}</span>` : ''}
+                    ${d.origem === 'compra_filamento' ? '<span class="text-[9px] text-purple-300">🧵 via Estoque</span>' : ''}
+                    ${d.origem === 'compra_impressora' ? '<span class="text-[9px] text-purple-300">via Impressoras</span>' : ''}
                     ${d.pago && d.data_pagamento && d.data_pagamento !== d.data ? `<span class="text-[9px] text-slate-500">pago ${dataCurtaBR(d.data_pagamento)}</span>` : ''}
                 </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
                 <span class="font-mono font-bold text-rose-300">${moedaBR(d.valor)}</span>
                 <button onclick="alternarPagamentoDespesa(${d.id})" class="text-[9px] font-bold px-1.5 py-0.5 rounded border transition ${d.pago ? 'bg-emerald-950/60 border-emerald-800/60 text-emerald-300' : 'bg-amber-950/60 border-amber-700/60 text-amber-300'}" title="Clique para alternar">${d.pago ? '✔ Pago' : '⏳ Pendente'}</button>
-                <button onclick="abrirModalDespesa({ id: ${d.id} })" class="p-1 text-slate-400 hover:text-rose-300 transition" title="Editar">✏️</button>
-                <button onclick="excluirDespesa(${d.id})" class="p-1 text-slate-400 hover:text-red-400 transition" title="Excluir">🗑️</button>
+                <button onclick="abrirModalDespesa({ id: ${d.id} })" class="p-1 text-slate-400 hover:text-rose-300 transition" title="Editar (data, valor, pagamento)">✏️</button>
+                ${d.origem === 'compra_filamento'
+                    ? `<button onclick="trocarAba('estoque'); carregarFilamentos();" class="text-[10px] text-indigo-400 hover:text-indigo-300 px-1" title="Pagamento de compra de filamento: a compra é corrigida ou excluída no Estoque de Filamentos (Histórico)">ver →</button>`
+                    : d.origem === 'compra_impressora'
+                        ? `<button onclick="trocarAba('manutencao'); inicializarModuloManutencao();" class="text-[10px] text-indigo-400 hover:text-indigo-300 px-1" title="Pagamento da compra da impressora: a compra é corrigida no ✏️ da impressora">ver →</button>`
+                        : `<button onclick="excluirDespesa(${d.id})" class="p-1 text-slate-400 hover:text-red-400 transition" title="Excluir">🗑️</button>`}
             </div>
         </div>`;
 }
@@ -199,9 +199,9 @@ function renderizarAbaDespesas() {
             : `<p class="text-slate-500 italic text-[11px] text-center py-3">Nada pendente. 🎉</p>`;
     }
 
-    // Investimentos: equipamentos/bens lançados aqui + compras de filamento vindas do Estoque (só leitura)
+    // Investimentos: equipamentos (lançados aqui ou pela compra da impressora) + pagamentos de filamento (vindos do Estoque)
     const totalEquipamentos = somar(investimentos);
-    const totalFilamento = listaComprasFilamentoMesGlobal.reduce((acc, c) => acc + Number(c.valor_pago || 0), 0);
+    const totalFilamento = somar(listaComprasFilamentoMesGlobal);
     setTexto('total-investimentos-equipamentos', moedaBR(totalEquipamentos));
     setTexto('total-investimentos-filamento', moedaBR(totalFilamento));
     setTexto('total-investimentos-despesas', moedaBR(totalEquipamentos + totalFilamento));
@@ -218,22 +218,8 @@ function renderizarAbaDespesas() {
     const elFil = document.getElementById('lista-investimentos-filamento');
     if (elFil) {
         elFil.innerHTML = listaComprasFilamentoMesGlobal.length
-            ? listaComprasFilamentoMesGlobal.map(c => `
-                <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-800/60">
-                    <div class="min-w-0">
-                        <div class="font-semibold text-slate-200 truncate">${escaparHtml(c.nome_filamento)} · ${Math.round(Number(c.peso_g || 0))}g</div>
-                        <div class="flex items-center gap-1 flex-wrap mt-0.5">
-                            <span class="text-[10px] font-mono text-slate-500">${dataCurtaBR(c.data_compra)}</span>
-                            ${c.marca ? `<span class="text-[9px] text-slate-400">${escaparHtml(c.marca)}</span>` : ''}
-                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-purple-950/80 border-purple-700/60 text-purple-300">🧵 via Estoque</span>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <span class="font-mono font-bold text-purple-300">${moedaBR(c.valor_pago)}</span>
-                        <button onclick="trocarAba('estoque'); carregarFilamentos();" class="text-[10px] text-indigo-400 hover:text-indigo-300 px-1" title="Compras de filamento são editadas no Estoque Filamentos (Histórico)">ver →</button>
-                    </div>
-                </div>`).join('')
-            : `<p class="text-slate-500 italic text-[11px] text-center py-3">Nenhuma compra de filamento neste mês.</p>`;
+            ? listaComprasFilamentoMesGlobal.map(d => itemDespesaHtml(d)).join('')
+            : `<p class="text-slate-500 italic text-[11px] text-center py-3">Nenhum pagamento de filamento neste mês.</p>`;
     }
 }
 
@@ -423,6 +409,17 @@ async function abrirModalDespesa(opcoes = {}) {
         selImp.innerHTML = `<option value="">— Geral / várias impressoras —</option>` +
             impressoras.map(i => `<option value="${i.id}" ${String(i.id) === String(selecionada) ? 'selected' : ''}>${escaparHtml(i.nome)}${i.modelo ? ` (${escaparHtml(i.modelo)})` : ''}</option>`).join('');
     }
+    // Pagamento de uma compra (impressora ou filamento): só data, valor e pagamento são editáveis aqui
+    const selCategoria = document.getElementById('input-despesa-categoria');
+    const deCompra = !!despesa?.origem;
+    document.getElementById('form-despesa').dataset.origem = deCompra ? despesa.origem : '';
+    if (deCompra && selCategoria && !CATEGORIAS_DESPESA.includes(despesa.categoria)) {
+        selCategoria.innerHTML = `<option value="${escaparHtml(despesa.categoria)}" selected>${escaparHtml(despesa.categoria)}</option>`;
+    }
+    if (selCategoria) selCategoria.disabled = deCompra;
+    if (selImp) selImp.disabled = deCompra;
+    if (deCompra) document.getElementById('modal-despesa-titulo').textContent = '✏️ Editar Pagamento de Compra';
+
     atualizarCamposDespesa();
 
     document.getElementById('modal-despesa')?.classList.remove('hidden');
@@ -464,6 +461,11 @@ async function salvarDespesa(e) {
         observacao: document.getElementById('input-despesa-observacao')?.value?.trim() || null,
         impressora_id: CATEGORIAS_COM_IMPRESSORA.includes(categoria) && impressoraId ? parseInt(impressoraId, 10) : null
     };
+    // Pagamento de compra: categoria e impressora vêm da compra e não mudam
+    if (document.getElementById('form-despesa')?.dataset.origem) {
+        delete dados.categoria;
+        delete dados.impressora_id;
+    }
 
     try {
         const client = obterSupabaseClient();

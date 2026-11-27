@@ -3,6 +3,108 @@
 let listaPedidosGlobal = [];
 
 // ==========================================
+// TIPOS DE PEDIDO: VENDA × BRINDE × TESTE
+// ==========================================
+// Brindes e testes passam pela impressora como qualquer pedido (filamento sai do carretel, dá para
+// reimprimir), mas não são venda: ficam num quadro próprio, sem valor, taxas nem Pagamento Recebido.
+// Estoque: lote de peças prontas (pronta entrega). Ao concluir, as peças entram no estoque do produto.
+const TIPOS_ESPECIAIS_PEDIDO = {
+    brinde: { icone: '🎁', nome: 'Brinde', plural: 'brindes' },
+    teste: { icone: '🧪', nome: 'Teste', plural: 'testes' },
+    estoque: { icone: '📦', nome: 'Estoque', plural: 'lotes de estoque' }
+};
+
+// Teste e estoque não são enviados: terminam no acabamento
+function tipoSemEnvio(pedido) {
+    const tipo = tipoDoPedido(pedido);
+    return tipo === 'teste' || tipo === 'estoque';
+}
+
+// Venda (ou brinde) atendida inteira com peças prontas: não passa pela impressora
+function vendaSoProntaEntrega(pedido) {
+    return ['venda', 'brinde'].includes(tipoDoPedido(pedido)) && Number(pedido.unidades_pronta_entrega) > 0 &&
+        Number(pedido.unidades_pronta_entrega) >= quantidadeDoPedido(pedido);
+}
+
+function tipoDoPedido(pedido) {
+    return pedido && TIPOS_ESPECIAIS_PEDIDO[pedido.tipo] ? pedido.tipo : 'venda';
+}
+
+function pedidoEhVenda(pedido) {
+    return tipoDoPedido(pedido) === 'venda';
+}
+
+// "Pedido nº 26", "🎁 Brinde 3" ou "🧪 Teste 2" (comIcone = false tira o emoji, para frases)
+function tituloDoPedido(pedido, comIcone = true) {
+    const tipo = TIPOS_ESPECIAIS_PEDIDO[tipoDoPedido(pedido)];
+    // Pedido com vários produtos: mesmo número para todos os cards, com "1/3", "2/3"...
+    if (!tipo) return pedido.grupo_pedido && Number(pedido.item_total) > 1
+        ? `Pedido nº ${pedido.grupo_pedido} · ${pedido.item_numero}/${pedido.item_total}`
+        : `Pedido nº ${pedido.id}`;
+    return `${comIcone ? tipo.icone + ' ' : ''}${tipo.nome} ${pedido.numero_tipo || ''}`.trim();
+}
+
+// Quadro mostrado na tela de pedidos: 'vendas' (aba Gestão de Pedidos) ou 'brindes' (aba Brindes e Testes)
+let quadroPedidosAtual = 'vendas';
+
+function pedidoDoQuadro(pedido, quadro = quadroPedidosAtual) {
+    return (quadro === 'vendas') === pedidoEhVenda(pedido);
+}
+
+// Chamado por trocarAba ao abrir uma das duas abas
+function definirQuadroPedidos(quadro) {
+    const novo = quadro === 'brindes' ? 'brindes' : 'vendas';
+    if (novo !== quadroPedidosAtual) {
+        quadroPedidosAtual = novo;
+        limiteCardsConcluidos = PASSO_CARDS_CONCLUIDOS;
+        const busca = document.getElementById('input-busca-pedido');
+        if (busca) busca.value = '';
+        document.getElementById('btn-limpar-busca')?.classList.add('hidden');
+    }
+    aplicarVisualQuadroPedidos();
+    if (pedidosJaCarregados) desenharKanbanAtual();
+}
+
+function aplicarVisualQuadroPedidos() {
+    const brindes = quadroPedidosAtual === 'brindes';
+
+    // Na Produção Interna a primeira coluna não é um pedido que chegou: é o que espera a vez de imprimir
+    const tituloNovo = document.getElementById('titulo-coluna-novo');
+    if (tituloNovo) tituloNovo.textContent = brindes ? 'Na fila' : 'Novo Pedido';
+    // Na Produção Interna, só brindes passam pelo envio (lote de estoque e teste concluem no acabamento)
+    const dicaEnvio = document.getElementById('dica-coluna-envio');
+    if (dicaEnvio) dicaEnvio.innerHTML = brindes && typeof iconeInfoHtml === 'function'
+        ? iconeInfoHtml('Só <strong class="text-slate-100">brindes</strong> passam por aqui. Lotes de estoque e testes concluem direto no acabamento.')
+        : '';
+    const btnNovo = document.getElementById('btn-novo-pedido');
+    if (btnNovo) btnNovo.textContent = brindes ? '+ Produção' : '+ Pedido';
+    const busca = document.getElementById('input-busca-pedido');
+    if (busca) busca.placeholder = brindes
+        ? 'Buscar brinde, teste ou estoque por nº, para quem ou produto'
+        : 'Buscar pedido por nº, código, cliente ou produto';
+}
+
+// Números nas abas do menu: o que ainda está em andamento (de Novo até Aguardando Envio) em cada quadro
+function atualizarContadoresQuadros() {
+    ['vendas', 'brindes'].forEach(quadro => {
+        const el = document.getElementById(`contador-quadro-${quadro}`);
+        const botao = document.getElementById(quadro === 'vendas' ? 'nav-pedidos' : 'nav-brindes');
+        if (!el) return;
+        const emAndamento = listaPedidosGlobal.filter(p => pedidoDoQuadro(p, quadro) && ETAPAS_COM_PRAZO.includes(p.status || 'Novo Pedido'));
+        el.textContent = emAndamento.length;
+        el.className = `${emAndamento.length ? '' : 'hidden '}min-w-[18px] text-center text-[10px] font-bold px-1.5 py-px rounded-full bg-slate-950/50 text-amber-300`;
+
+        const porEtapa = ETAPAS_COM_PRAZO
+            .map(etapa => [etapa, emAndamento.filter(p => (p.status || 'Novo Pedido') === etapa).length])
+            .filter(([, n]) => n > 0)
+            .map(([etapa, n]) => `${n} ${{ 'Novo Pedido': quadro === 'brindes' ? 'na fila' : 'novo(s)', 'Em Produção': 'em produção', 'Acabamento / Embalagem': 'no acabamento', 'Aguardando Envio': 'aguardando envio' }[etapa]}`);
+        if (botao) botao.title = emAndamento.length
+            ? `Em andamento: ${porEtapa.join(' · ')}`
+            : (quadro === 'vendas' ? 'Nenhuma venda em andamento' : 'Nada em produção interna');
+    });
+}
+
+// ==========================================
 // TOAST DE AVISO (NÃO BLOQUEANTE)
 // ==========================================
 function mostrarToastAviso(titulo, mensagem) {
@@ -97,14 +199,21 @@ function verificarEstoqueFilamentoPedido(pedido, jaAbatido = true) {
         return { disponivel: false, saldo: 0, necessario: pesoNecessario, carreteis: [] };
     }
 
-    const pesoPorCarretel = pesoNecessario / carreteis.length;
+    // Parte de cada carretel: pelos gramas das cores escolhidas no pedido; sem essa lista, por igual
+    const escolhidos = Array.isArray(pedido.insumos_escolhidos) ? pedido.insumos_escolhidos : [];
+    const somaEscolhidos = escolhidos.reduce((acc, c) => acc + (Number(c.gramas) || 0), 0);
+    const parteDo = (f) => {
+        const g = escolhidos.filter(c => String(c.filamento_id) === String(f.id)).reduce((acc, c) => acc + (Number(c.gramas) || 0), 0);
+        return somaEscolhidos > 0 ? pesoNecessario * g / somaEscolhidos : pesoNecessario / carreteis.length;
+    };
     const detalhes = carreteis.map(f => {
         const saldo = Number(f.peso_restante_g ?? f.peso_restante ?? 0);
+        const necessario = parteDo(f);
         return {
             nome: `${f.material || ''} ${f.cor || ''}`.trim(),
             saldo: saldo,
-            necessario: pesoPorCarretel,
-            emFalta: jaAbatido ? saldo <= 0 : saldo < pesoPorCarretel
+            necessario,
+            emFalta: jaAbatido ? saldo <= 0 : saldo < necessario
         };
     });
 
@@ -164,14 +273,18 @@ function filtrarPedidosKanban() {
         return;
     }
 
-    // "24", "nº 24" ou "#24" também acham o pedido pelo número
-    const termoNumero = termo.replace(/^(n[ºo°]?\.?\s*|#)/, '').trim();
+    // "24", "nº 24" ou "#24" também acham o pedido pelo número; no quadro de brindes, "3" ou "brinde 3"
+    const termoNumero = termo.replace(/^(brinde|teste)\s*/, '').replace(/^(n[ºo°]?\.?\s*|#)/, '').trim();
     const pedidosFiltrados = listaPedidosGlobal.filter(p => {
         const codigo = (p.codigo_pedido || '').toLowerCase();
         const cliente = (p.cliente || '').toLowerCase();
         const produto = (p.produto || '').toLowerCase();
+        const numero = pedidoEhVenda(p) ? String(p.id) : String(p.numero_tipo);
+        const tipo = pedidoEhVenda(p) ? '' : tipoDoPedido(p);
+        const buscaTipo = /^(brinde|teste)/.test(termo) ? termo.startsWith(tipo || '-') : true;
 
-        return String(p.id) === termoNumero || codigo.includes(termo) || cliente.includes(termo) || produto.includes(termo);
+        return (buscaTipo && numero === termoNumero) || (tipo && tipo === termo) ||
+            codigo.includes(termo) || cliente.includes(termo) || produto.includes(termo);
     });
 
     renderizarKanban(pedidosFiltrados);
@@ -239,7 +352,7 @@ async function carregarOpcoesFilamentos(selectId, idSelecionado = null) {
 
         (filamentos || []).forEach(f => {
             const selected = idSelecionado && idSelecionado == f.id ? 'selected' : '';
-            select.innerHTML += `<option value="${f.id}" ${selected}>[ID:${f.id}] ${f.material} ${f.cor} (${Math.round(f.peso_restante_g)}g em estoque)</option>`;
+            select.innerHTML += `<option value="${f.id}" ${selected}>${f.material} ${f.cor} (${Math.round(f.peso_restante_g)} g em estoque)</option>`;
         });
     } catch (err) {
         console.error('Erro ao carregar opções de filamentos:', err);
@@ -289,6 +402,35 @@ async function abaterEstoqueProdutoProntaEntrega(identificador, quantidade) {
     } catch (err) {
         console.error('Erro ao abater estoque pronta-entrega:', err);
         return 0;
+    }
+}
+
+// Retira peças prontas e devolve { unidades, material_un, maquina_un }: o custo por unidade das peças
+// (média dos lotes que as produziram). Peças antigas, sem custo registrado, usam o custo atual do produto.
+async function retirarProntaEntregaComCusto(identificador, quantidade, produto = null) {
+    const qtd = parseInt(quantidade, 10) || 0;
+    const nada = { unidades: 0, material_un: 0, maquina_un: 0 };
+    if (!identificador || qtd <= 0) return nada;
+    try {
+        const produtoId = await resolverIdProduto(identificador);
+        if (!produtoId) return nada;
+        const { data, error } = await _supabase.rpc('retirar_pronta_entrega_custo', { p_produto_id: produtoId, p_qtd: qtd });
+        if (error) throw error;
+        const unidades = Number(data?.unidades) || 0;
+        if (unidades <= 0) return nada;
+
+        let material = data.material_un != null ? Number(data.material_un) : null;
+        let maquina = data.maquina_un != null ? Number(data.maquina_un) : null;
+        if ((material == null || maquina == null) && produto && typeof custoProducaoProduto === 'function') {
+            const estimado = custoProducaoProduto(produto);
+            if (material == null) material = estimado.filamentoBase ?? estimado.filamento;
+            if (maquina == null) maquina = estimado.maquina;
+        }
+        if (typeof carregarProdutos === 'function') carregarProdutos();
+        return { unidades, material_un: material || 0, maquina_un: maquina || 0 };
+    } catch (err) {
+        console.error('Erro ao retirar peças prontas:', err);
+        return nada;
     }
 }
 
@@ -438,7 +580,9 @@ async function carregarPedidosDoBanco() {
         // Filamentos (alerta de falta de insumo nos cards) e pedidos correm juntos
         const [{ data, error }] = await Promise.all([
             _supabase.from('pedidos').select('*').order('created_at', { ascending: false }),
-            typeof garantirFilamentosCarregados === 'function' ? garantirFilamentosCarregados() : null
+            typeof garantirFilamentosCarregados === 'function' ? garantirFilamentosCarregados() : null,
+            // Impressoras: o card mostra em qual está imprimindo e o "Imprimir" pergunta qual usar
+            typeof carregarImpressoras === 'function' ? carregarImpressoras() : null
         ]);
 
         if (error) throw error;
@@ -468,18 +612,22 @@ function desenharKanbanAtual() {
     }
 }
 
-// Quantos cards da coluna Pagamento Recebido aparecem ("Ver mais" soma mais 10)
-const PASSO_CARDS_RECEBIDOS = 10;
-let limiteCardsRecebidos = PASSO_CARDS_RECEBIDOS;
+// Quantos cards da coluna Concluído aparecem ("Ver mais" soma mais 10): é a coluna que só cresce
+const PASSO_CARDS_CONCLUIDOS = 10;
+let limiteCardsConcluidos = PASSO_CARDS_CONCLUIDOS;
 
 function renderizarKanban(pedidos) {
+    // Cada quadro mostra só os seus; os números do chaveamento contam os dois
+    pedidos = (pedidos || []).filter(p => pedidoDoQuadro(p));
+    aplicarVisualQuadroPedidos();
+    atualizarContadoresQuadros();
+
     const colunas = {
         'Novo Pedido': document.getElementById('coluna-novo'),
         'Em Produção': document.getElementById('coluna-producao'),
         'Acabamento / Embalagem': document.getElementById('coluna-embalagem'),
         'Aguardando Envio': document.getElementById('coluna-envio'),
-        'Concluído': document.getElementById('coluna-concluido'),
-        'Pagamento Recebido': document.getElementById('coluna-recebido')
+        'Concluído': document.getElementById('coluna-concluido')
     };
 
     const contadores = {
@@ -487,48 +635,44 @@ function renderizarKanban(pedidos) {
         'Em Produção': document.getElementById('count-producao'),
         'Acabamento / Embalagem': document.getElementById('count-embalagem'),
         'Aguardando Envio': document.getElementById('count-envio'),
-        'Concluído': document.getElementById('count-concluido'),
-        'Pagamento Recebido': document.getElementById('count-recebido')
+        'Concluído': document.getElementById('count-concluido')
     };
 
-    Object.values(colunas).forEach(col => { 
+    Object.values(colunas).forEach(col => {
         if (col) {
             col.innerHTML = '';
             col.className = col.className.replace(/p-\d+/g, 'p-1');
         }
     });
 
-    const qtds = { 'Novo Pedido': 0, 'Em Produção': 0, 'Acabamento / Embalagem': 0, 'Aguardando Envio': 0, 'Concluído': 0, 'Pagamento Recebido': 0 };
+    const qtds = { 'Novo Pedido': 0, 'Em Produção': 0, 'Acabamento / Embalagem': 0, 'Aguardando Envio': 0, 'Concluído': 0 };
 
-    // Pagamento Recebido só cresce: mostra os pagos mais recentes primeiro, de 10 em 10 (a busca mostra todos)
+    // Concluído só cresce: mostra os mais recentes primeiro, de 10 em 10 (a busca mostra todos)
     const buscando = (document.getElementById('input-busca-pedido')?.value || '').trim().length > 0;
-    const recebidos = pedidos
-        .filter(p => p.status === 'Pagamento Recebido')
-        .sort((a, b) => String(b.data_pagamento || '').localeCompare(String(a.data_pagamento || '')));
-    const recebidosVisiveis = new Set((buscando ? recebidos : recebidos.slice(0, limiteCardsRecebidos)).map(p => p.id));
+    const concluidos = pedidos
+        .filter(p => p.status === 'Concluído')
+        .sort((a, b) => String(b.data_envio || b.data_pedido || '').localeCompare(String(a.data_envio || a.data_pedido || '')));
+    const concluidosVisiveis = new Set((buscando ? concluidos : concluidos.slice(0, limiteCardsConcluidos)).map(p => p.id));
 
     pedidos.forEach(pedido => {
-        const statusVal = pedido.status || 'Novo Pedido';
-        const coluna = colunas[statusVal];
-        if (coluna) {
-            qtds[statusVal] = (qtds[statusVal] || 0) + 1;
-            if (statusVal !== 'Pagamento Recebido') coluna.appendChild(criarCardPedido(pedido));
-        }
+        const statusVal = colunas[pedido.status] ? pedido.status : (pedido.status === 'Pagamento Recebido' ? 'Concluído' : 'Novo Pedido');
+        qtds[statusVal] = (qtds[statusVal] || 0) + 1;
+        if (statusVal !== 'Concluído') colunas[statusVal]?.appendChild(criarCardPedido(pedido));
     });
 
-    const colunaRecebidos = colunas['Pagamento Recebido'];
-    if (colunaRecebidos) {
-        recebidos.filter(p => recebidosVisiveis.has(p.id)).forEach(p => colunaRecebidos.appendChild(criarCardPedido(p)));
-        const ocultos = recebidos.length - recebidosVisiveis.size;
+    const colunaConcluidos = colunas['Concluído'];
+    if (colunaConcluidos) {
+        concluidos.filter(p => concluidosVisiveis.has(p.id)).forEach(p => colunaConcluidos.appendChild(criarCardPedido(p)));
+        const ocultos = concluidos.length - concluidosVisiveis.size;
         if (ocultos > 0) {
             const botao = document.createElement('button');
             botao.className = 'w-full py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 bg-slate-800/70 hover:bg-slate-700 hover:text-white transition';
             botao.textContent = `Ver mais (faltam ${ocultos})`;
             botao.onclick = () => {
-                limiteCardsRecebidos += PASSO_CARDS_RECEBIDOS;
+                limiteCardsConcluidos += PASSO_CARDS_CONCLUIDOS;
                 filtrarPedidosKanban();
             };
-            colunaRecebidos.appendChild(botao);
+            colunaConcluidos.appendChild(botao);
         }
     }
 
@@ -542,7 +686,9 @@ function renderizarKanban(pedidos) {
                         (qtds['Aguardando Envio'] || 0);
 
     const totalText = document.getElementById('total-pedidos-text');
-    if (totalText) totalText.textContent = `${totalNaFila} Pedido(s) na Fila`;
+    if (totalText) totalText.textContent = quadroPedidosAtual === 'brindes'
+        ? `${totalNaFila} na fila de produção interna`
+        : `${totalNaFila} Pedido(s) na Fila`;
 }
 
 // Fluxo das etapas do Kanban: usado pelo card e pelo pop-up de detalhes
@@ -550,32 +696,61 @@ const FLUXO_PROXIMO_PEDIDO = {
     'Novo Pedido': { label: 'Imprimir', status: 'Em Produção' },
     'Em Produção': { label: 'Embalar', status: 'Acabamento / Embalagem' },
     'Acabamento / Embalagem': { label: 'Ok p/ Envio', status: 'Aguardando Envio' },
-    'Aguardando Envio': { label: 'Enviar', status: 'Concluído' },
-    'Concluído': { label: 'Pag. Liberado', status: 'Pagamento Recebido' }
+    'Aguardando Envio': { label: 'Enviar', status: 'Concluído' }
+    // Concluído é o fim do fluxo: o pagamento é controlado no Financeiro
 };
 
 const FLUXO_ANTERIOR_PEDIDO = {
     'Em Produção': 'Novo Pedido',
     'Acabamento / Embalagem': 'Em Produção',
     'Aguardando Envio': 'Acabamento / Embalagem',
-    'Concluído': 'Aguardando Envio',
-    'Pagamento Recebido': 'Concluído'
+    'Concluído': 'Aguardando Envio'
 };
+
+// Próxima etapa e etapa anterior conforme o tipo: brinde termina em Concluído (não recebe pagamento);
+// teste e estoque não são enviados, então vão do acabamento direto para Concluído;
+// venda só com peças prontas não passa pela impressora: vai de Novo direto para Acabamento / Embalagem
+function proximaEtapaDoPedido(pedido) {
+    const tipo = tipoDoPedido(pedido);
+    if (pedido.status === 'Novo Pedido' && vendaSoProntaEntrega(pedido)) return { label: 'Embalar', status: 'Acabamento / Embalagem' };
+    if (tipo === 'venda') return FLUXO_PROXIMO_PEDIDO[pedido.status] || null;
+    if (pedido.status === 'Concluído') return null;
+    if (tipoSemEnvio(pedido) && pedido.status === 'Em Produção') return { label: 'Acabamento', status: 'Acabamento / Embalagem' };
+    if (tipoSemEnvio(pedido) && pedido.status === 'Acabamento / Embalagem') {
+        return tipo === 'estoque' ? { label: 'Estocar', status: 'Concluído' } : { label: 'Concluir', status: 'Concluído' };
+    }
+    return FLUXO_PROXIMO_PEDIDO[pedido.status] || null;
+}
+
+function etapaAnteriorDoPedido(pedido) {
+    if (tipoSemEnvio(pedido) && pedido.status === 'Concluído') return 'Acabamento / Embalagem';
+    if (pedido.status === 'Acabamento / Embalagem' && vendaSoProntaEntrega(pedido)) return 'Novo Pedido';
+    return FLUXO_ANTERIOR_PEDIDO[pedido.status] || null;
+}
 
 // Etapas em que o prazo de entrega ainda importa (o pedido não saiu)
 const ETAPAS_COM_PRAZO = ['Novo Pedido', 'Em Produção', 'Acabamento / Embalagem', 'Aguardando Envio'];
+// Onde dá para registrar falha de impressão: da produção até antes de enviar
+const ETAPAS_REIMPRESSAO = ['Em Produção', 'Acabamento / Embalagem', 'Aguardando Envio'];
+
+function reimpressoesDoPedido(pedido) {
+    return Array.isArray(pedido?.reimpressoes) ? pedido.reimpressoes : [];
+}
 const DIAS_ALERTA_PRAZO = 2;
 
 const CLASSES_BADGE_CANAL = {
     'Shopee': 'bg-shopee text-white',
     'Mercado Livre': 'bg-ml text-black',
     'Site': 'bg-site text-white',
-    'WhatsApp': 'bg-wts text-black'
+    'WhatsApp': 'bg-wts text-black',
+    'Brinde': 'bg-pink-500 text-white',
+    'Teste': 'bg-cyan-500 text-black'
 };
 
 // Ícones do card (traço, herdam a cor do texto)
 const ICONE_VOLTAR = `<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M5 12l6 6M5 12l6-6"/></svg>`;
-const ICONE_CAIXA = `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>`;
+const ICONE_REIMPRIMIR = `<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg>`;
+const ICONE_CAIXA =`<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>`;
 
 // Colunas "date" chegam como "AAAA-MM-DD"; new Date() as leria em UTC e mostraria o dia anterior no Brasil
 function formatarDataPedidoBR(valor) {
@@ -604,9 +779,34 @@ function valorTotalDoPedido(pedido) {
     return Number(pedido.valor_total || 0) * quantidadeDoPedido(pedido);
 }
 
-// Pedido que já saiu (colunas Enviado e Pagamento Recebido)
+// Pedido que já saiu (coluna Concluído)
 function pedidoJaEnviado(pedido) {
     return ['Concluído', 'Pagamento Recebido'].includes(pedido.status);
+}
+
+// Situação do pagamento de uma venda, para mostrar (só leitura) no card e nos detalhes.
+// Quem marca recebido / a receber é a aba Financeiro.
+function pedidoFoiRecebido(pedido) {
+    return pedido.status_pagamento === 'Pago';
+}
+function situacaoPagamentoPedido(pedido) {
+    const hoje = hojeISO();
+    if (typeof pedidoRecebeMesAMes === 'function' && pedidoRecebeMesAMes(pedido)) {
+        const parcelas = parcelasDoPedido(pedido);
+        const caidas = parcelas.filter(pc => pc.data <= hoje).length;
+        const todas = caidas === parcelas.length;
+        return {
+            codigo: todas ? 'recebido' : 'a_receber',
+            texto: `💳 ${caidas}/${parcelas.length} parcelas`,
+            classe: todas ? 'text-emerald-400' : 'text-sky-300',
+            titulo: `Crédito mês a mês: ${parcelas.map(pc => `${formatarDataPedidoBR(pc.data).slice(0, 5)}`).join(', ')}`
+        };
+    }
+    if (pedidoFoiRecebido(pedido)) {
+        const data = pedido.data_pagamento ? formatarDataPedidoBR(pedido.data_pagamento).slice(0, 5) : '';
+        return { codigo: 'recebido', texto: `💰 recebido ${data}`.trim(), classe: 'text-emerald-400', titulo: 'Recebido (marcado no Financeiro)' };
+    }
+    return { codigo: 'a_receber', texto: '🕒 a receber', classe: 'text-sky-300', titulo: 'Ainda não recebido. Marque o recebimento na aba Financeiro.' };
 }
 
 // "AAAA-MM-DD" → Date local à meia-noite (evita o desvio de fuso do new Date("AAAA-MM-DD"))
@@ -634,14 +834,16 @@ function situacaoPrazoPedido(pedido) {
     const plural = (n) => `${n} dia${n > 1 ? 's' : ''}`;
 
     if (pedidoJaEnviado(pedido)) {
+        // Teste não é enviado: a data gravada é a de conclusão
+        const verbo = tipoSemEnvio(pedido) ? 'concluído' : 'enviado';
         if (!pedido.data_envio) {
-            return { texto: `${dataBR} · data de envio não registrada`, curto: `Prazo ${diaMes}`, classe: 'text-slate-500', nivel: 'normal', faixa: null };
+            return { texto: `${dataBR} · data de ${tipoSemEnvio(pedido) ? 'conclusão' : 'envio'} não registrada`, curto: `Prazo ${diaMes}`, classe: 'text-slate-500', nivel: 'normal', faixa: null };
         }
         const atrasoEnvio = Math.round((dataLocalDoISO(pedido.data_envio) - prazo) / 86400000);
         if (atrasoEnvio > 0) {
-            return { texto: `${dataBR} · enviado ${plural(atrasoEnvio)} depois`, curto: `Atrasou ${atrasoEnvio}d`, classe: 'text-red-400 font-bold', nivel: 'atrasado', faixa: FAIXA_PRAZO.atrasado };
+            return { texto: `${dataBR} · ${verbo} ${plural(atrasoEnvio)} depois`, curto: `Atrasou ${atrasoEnvio}d`, classe: 'text-red-400 font-bold', nivel: 'atrasado', faixa: FAIXA_PRAZO.atrasado };
         }
-        return { texto: `${dataBR} · enviado no prazo`, curto: 'No prazo', classe: 'text-emerald-400 font-semibold', nivel: 'noPrazo', faixa: FAIXA_PRAZO.noPrazo };
+        return { texto: `${dataBR} · ${verbo} no prazo`, curto: 'No prazo', classe: 'text-emerald-400 font-semibold', nivel: 'noPrazo', faixa: FAIXA_PRAZO.noPrazo };
     }
 
     const hoje = new Date();
@@ -659,7 +861,6 @@ function situacaoPrazoPedido(pedido) {
 }
 
 function criarCardPedido(pedido) {
-    const isColunaPagamento = pedido.status === 'Pagamento Recebido';
     const isColunaNovo = pedido.status === 'Novo Pedido';
 
     const statusInsumo = verificarEstoqueFilamentoPedido(pedido);
@@ -669,7 +870,7 @@ function criarCardPedido(pedido) {
     // A urgência fica só na faixa lateral; a borda destaca apenas falta de filamento e pedido pago
     const card = document.createElement('div');
     card.className = `relative overflow-hidden bg-slate-900 border ${
-        temFaltaInsumo ? 'border-red-600/70' : (isColunaPagamento ? 'border-emerald-800/70' : 'border-slate-800')
+        temFaltaInsumo ? 'border-red-600/70' : 'border-slate-800'
     } hover:border-slate-600 rounded-xl p-2.5 ${prazo.faixa ? 'pl-3.5' : ''} shadow-lg space-y-2 transition cursor-pointer w-full`;
     card.title = 'Clique para ver os detalhes do pedido e do produto';
     card.onclick = () => abrirDetalhesPedido(pedido.id);
@@ -679,67 +880,102 @@ function criarCardPedido(pedido) {
     const valorFormatado = valorTotalDoPedido(pedido).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const canal = nomeCanalPedido(pedido);
     const corCanal = (CLASSES_BADGE_CANAL[canal] || 'bg-slate-500').split(' ')[0];
-    const proximo = FLUXO_PROXIMO_PEDIDO[pedido.status];
-    const anterior = FLUXO_ANTERIOR_PEDIDO[pedido.status];
+    const proximo = proximaEtapaDoPedido(pedido);
+    const anterior = etapaAnteriorDoPedido(pedido);
+    const ehVenda = pedidoEhVenda(pedido);
+    // Brinde e teste não têm valor de venda: o card mostra quanto custou produzir
+    const custoEspecial = !ehVenda && typeof financeiroDoPedido === 'function'
+        ? (() => { const f = financeiroDoPedido(pedido); return f.filamento + f.maquina + f.frete; })()
+        : 0;
 
     const foto = produto && produto.imagem_url
         ? `<img src="${escaparHtml(produto.imagem_url)}" alt="" class="w-10 h-10 rounded-lg object-contain bg-[#ffffff] border border-slate-800 shrink-0">`
         : `<div class="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center shrink-0 text-slate-500">${ICONE_CAIXA}</div>`;
 
-    let botaoAvancar = '';
+    // Botão principal na largura toda; com falta de filamento ele mesmo vira o aviso e leva ao estoque
+    let botaoPrincipal = '';
     if (proximo && temFaltaInsumo) {
-        botaoAvancar = `
-            <button onclick="event.stopPropagation(); trocarAba('estoque'); if (typeof carregarFilamentos === 'function') carregarFilamentos();" title="A produção fica bloqueada até repor o filamento. Clique para abrir o Estoque de Filamentos." class="bg-red-950/60 hover:bg-red-900/60 border border-red-700/50 text-red-200 font-semibold py-1 px-2.5 rounded-lg text-[11px] whitespace-nowrap transition shrink-0">
-                Repor filamento
+        botaoPrincipal = `
+            <button onclick="event.stopPropagation(); trocarAba('estoque'); if (typeof carregarFilamentos === 'function') carregarFilamentos();" title="A produção fica bloqueada até repor o filamento. Clique para abrir o Estoque de Filamentos." class="w-full flex items-center justify-center gap-1.5 bg-red-950/60 hover:bg-red-900/60 border border-red-700/50 text-red-200 font-semibold py-1.5 rounded-lg text-[11px] transition">
+                <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span> Sem filamento · repor
             </button>`;
     } else if (proximo) {
-        botaoAvancar = `
-            <button onclick="event.stopPropagation(); atualizarStatusPedido(${pedido.id}, '${proximo.status}')" title="Avançar para ${proximo.status}" class="bg-slate-800 hover:bg-indigo-600 text-slate-100 hover:text-white font-semibold py-1 px-2.5 rounded-lg text-[11px] whitespace-nowrap transition shrink-0 active:scale-95">
-                ${proximo.label}
+        botaoPrincipal = `
+            <button onclick="event.stopPropagation(); atualizarStatusPedido(${pedido.id}, '${proximo.status}')" title="Avançar para ${proximo.status}" class="w-full bg-slate-800 hover:bg-indigo-600 text-slate-100 hover:text-white font-semibold py-1.5 rounded-lg text-[11px] transition active:scale-[0.98]">
+                ${proximo.label} →
             </button>`;
     }
 
     const botaoVoltar = anterior ? `
-        <button onclick="event.stopPropagation(); atualizarStatusPedido(${pedido.id}, '${anterior}')" title="Voltar para ${anterior}" class="p-1 text-slate-500 hover:text-white hover:bg-slate-800 rounded-md transition shrink-0">
+        <button onclick="event.stopPropagation(); atualizarStatusPedido(${pedido.id}, '${anterior}')" title="Voltar para ${anterior}" class="p-1 text-slate-500 hover:text-white hover:bg-slate-800 rounded-md transition">
             ${ICONE_VOLTAR}
         </button>` : '';
 
-    const pagoEm = isColunaPagamento && pedido.data_pagamento
-        ? `<span class="text-[11px] text-emerald-400 whitespace-nowrap">pago ${formatarDataPedidoBR(pedido.data_pagamento).slice(0, 5)}</span>`
-        : '';
+    // Peças que já estavam prontas: "📦 1 de 2 em estoque" (acompanha o card em todas as colunas)
+    const prontas = Number(pedido.unidades_pronta_entrega) || 0;
+    const etiquetaPronta = prontas > 0 ? `
+        <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-600/40 px-1.5 py-0.5 rounded-md whitespace-nowrap" title="${prontas >= qtd ? 'Todas as peças já estavam prontas no estoque: não precisa imprimir' : `${prontas} peça(s) já estavam prontas; as outras ${qtd - prontas} são impressas`}">
+            📦 ${prontas} de ${qtd} em estoque
+        </span>` : '';
+    // Falha de impressão: o botão só aparece antes do envio e quando há algo impresso neste pedido
+    const botaoReimprimir = ETAPAS_REIMPRESSAO.includes(pedido.status) && !vendaSoProntaEntrega(pedido) ? `
+        <button onclick="event.stopPropagation(); abrirReimpressaoPedido(${pedido.id})" title="Reimprimir: registrar falha de impressão" class="p-1 text-slate-500 hover:text-amber-300 hover:bg-amber-500/10 rounded-md transition">
+            ${ICONE_REIMPRIMIR}
+        </button>` : '';
+    const qtdReimpressoes = reimpressoesDoPedido(pedido).length;
+    const etiquetaReimpressao = qtdReimpressoes ? `
+        <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-600/40 px-1.5 py-0.5 rounded-md whitespace-nowrap" title="Este pedido teve falha de impressão e foi reimpresso">
+            🔁 ${qtdReimpressoes > 1 ? `Reimpresso ${qtdReimpressoes}×` : 'Reimpresso'}
+        </span>` : '';
+    // Em produção: em qual impressora está. Sem impressora (pedido antigo ou reimpressão com a dela ocupada): escolher
+    let etiquetaImpressora = '';
+    if (pedido.status === 'Em Produção' && !vendaSoProntaEntrega(pedido)) {
+        const impressora = impressoraDoPedido(pedido);
+        etiquetaImpressora = impressora
+            ? `<span class="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-300 bg-indigo-500/10 border border-indigo-600/40 px-1.5 py-0.5 rounded-md whitespace-nowrap max-w-full" title="Imprimindo na ${escaparHtml(impressora.nome)}">${ICONE_IMPRESSORA}<span class="truncate">${escaparHtml(impressora.nome)}</span></span>`
+            : `<button onclick="event.stopPropagation(); definirImpressoraDoPedido(${pedido.id})" class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-600/40 px-1.5 py-0.5 rounded-md whitespace-nowrap transition max-w-full" title="Este pedido está em produção sem impressora definida. Clique para escolher.">${ICONE_IMPRESSORA}<span class="truncate">Escolher impressora</span></button>`;
+    }
+    const etiquetas = [etiquetaImpressora, etiquetaPronta, etiquetaReimpressao].filter(Boolean).join('');
 
+    // Pagamento: só leitura (quem marca recebido é o Financeiro)
+    const pagamento = ehVenda ? situacaoPagamentoPedido(pedido) : null;
+    const pagoEm = pagamento ? `<span class="text-[10px] whitespace-nowrap ${pagamento.classe}" title="${pagamento.titulo}">${pagamento.texto}</span>` : '';
+    const corTitulo = ehVenda ? 'text-slate-100' : ({ brinde: 'text-pink-300', teste: 'text-cyan-300', estoque: 'text-emerald-300' }[tipoDoPedido(pedido)]);
+    const destinatario = ehVenda
+        ? escaparHtml(pedido.cliente || 'Cliente não informado')
+        : (tipoDoPedido(pedido) === 'estoque' ? 'para o estoque' : (pedido.cliente ? `para ${escaparHtml(pedido.cliente)}` : 'uso interno'));
+    const valorRodape = ehVenda
+        ? `<span class="text-[13px] font-bold text-white whitespace-nowrap">${valorFormatado}</span>`
+        : `<span class="text-[11px] text-slate-400 whitespace-nowrap" title="Custo de produção (filamento + máquina${tipoDoPedido(pedido) === 'brinde' ? ' + frete' : ''}). Não é venda.${tipoDoPedido(pedido) === 'estoque' ? ' Vira custo das vendas que usarem estas peças.' : ''}">custo <span class="font-bold text-slate-200">${custoEspecial.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span></span>`;
+
+    // Uma linha para cada coisa: cabeçalho, canal, produto, etiquetas, valor + ícones, botão principal
     card.innerHTML = `
         ${prazo.faixa ? `<span class="absolute left-0 inset-y-0 w-1 ${prazo.faixa}"></span>` : ''}
 
-        <p class="text-center text-[11px] font-bold text-slate-200 pb-1.5 border-b border-slate-800/80">Pedido nº ${pedido.id}</p>
-
-        <div class="flex items-center justify-between gap-2">
-            <span class="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-400">
-                <span class="w-2 h-2 rounded-full ${corCanal} shrink-0"></span>
-                <span class="truncate">${escaparHtml(canal)}${pedido.codigo_pedido ? ` · ${escaparHtml(pedido.codigo_pedido)}` : ''}</span>
-            </span>
+        <div class="flex items-baseline justify-between gap-2">
+            <span class="text-xs font-bold ${corTitulo} truncate">${tituloDoPedido(pedido)}</span>
             <span class="text-[11px] whitespace-nowrap ${prazo.classe}">${prazo.curto}</span>
         </div>
+        ${ehVenda ? `<div class="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-400 -mt-1">
+            <span class="w-2 h-2 rounded-full ${corCanal} shrink-0"></span>
+            <span class="truncate">${escaparHtml(canal)}${pedido.codigo_pedido ? ` · ${escaparHtml(pedido.codigo_pedido)}` : ''}</span>
+        </div>` : ''}
 
         <div class="flex gap-2.5">
             ${foto}
             <div class="min-w-0 flex-1">
                 <h4 class="text-xs font-semibold text-white leading-snug line-clamp-2 break-words">${escaparHtml(pedido.produto || 'Produto não informado')}</h4>
-                <p class="text-[11px] text-slate-400 truncate">${escaparHtml(pedido.cliente || 'Cliente não informado')} · ${qtd} un</p>
-                ${temFaltaInsumo ? `<p class="text-[11px] font-semibold text-red-400 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0"></span>Sem filamento</p>` : ''}
+                <p class="text-[11px] text-slate-400 truncate">${destinatario} · ${qtd} un</p>
             </div>
         </div>
 
-        <div class="flex items-center justify-between gap-2 min-h-[28px]">
-            <span class="flex items-baseline gap-1.5 min-w-0">
-                <span class="text-[13px] font-bold text-white whitespace-nowrap">${valorFormatado}</span>
-                ${pagoEm}
-            </span>
-            <div class="flex items-center gap-1 shrink-0">
-                ${botaoVoltar}
-                ${botaoAvancar}
-            </div>
+        ${etiquetas ? `<div class="flex flex-wrap gap-1">${etiquetas}</div>` : ''}
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <span class="flex items-baseline gap-1.5 min-w-0">${valorRodape}${pagoEm}</span>
+            <span class="flex items-center gap-0.5 shrink-0">${botaoReimprimir}${botaoVoltar}</span>
         </div>
+        ${botaoPrincipal}
     `;
 
     return card;
@@ -775,6 +1011,7 @@ async function abrirDetalhesPedido(id) {
     if (!pedido) return;
     pedidoDetalhesAbertoId = id;
     alternarModoEdicaoPedido(false);
+    carregarHistoricoPedido(id);
 
     const produto = produtoDoPedido(pedido);
     const qtd = quantidadeDoPedido(pedido);
@@ -792,8 +1029,12 @@ async function abrirDetalhesPedido(id) {
         produto && produto.sku ? ` <span class="text-xs font-normal text-slate-500">· ${escaparHtml(produto.sku)}</span>` : ''}`;
     // Canal, cliente e quantidade ficam em "Dados do pedido"; o cabeçalho só identifica o pedido
     const corCanal = (CLASSES_BADGE_CANAL[canal] || 'bg-slate-500').split(' ')[0];
-    document.getElementById('detalhe-pedido-sub').textContent = `Pedido nº ${pedido.id}`;
-    document.getElementById('detalhe-pedido-status').textContent = pedido.status === 'Concluído' ? 'Enviado' : (pedido.status || 'Novo Pedido');
+    const ehVenda = pedidoEhVenda(pedido);
+    const tipo = tipoDoPedido(pedido);
+    document.getElementById('detalhe-pedido-sub').textContent = tituloDoPedido(pedido);
+    document.getElementById('detalhe-pedido-status').textContent = pedido.status === 'Concluído'
+        ? (tipoSemEnvio(pedido) ? (tipo === 'estoque' ? 'No estoque' : 'Concluído') : 'Enviado')
+        : (pedido.status || 'Novo Pedido');
 
     // Destaques. O lucro real é preenchido por mostrarFinanceiroDoDetalhe (depende da configuração financeira)
     const destaque = (rotulo, valorHtml, extraHtml = '', idValor = '') => `
@@ -808,7 +1049,9 @@ async function abrirDetalhesPedido(id) {
     const destaqueEnvio = `
         <div class="relative overflow-hidden bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2 ${prazo.faixa ? 'pl-4' : ''} min-w-0">
             ${prazo.faixa ? `<span class="absolute left-0 inset-y-0 w-1 ${prazo.faixa}"></span>` : ''}
-            <p class="text-[11px] text-slate-500">${pedido.data_envio ? 'Enviado em' : 'Enviar até'}</p>
+            <p class="text-[11px] text-slate-500">${tipoSemEnvio(pedido)
+                ? (pedido.data_envio ? 'Concluído em' : 'Concluir até')
+                : (pedido.data_envio ? 'Enviado em' : 'Enviar até')}</p>
             <p class="text-base font-bold text-white whitespace-nowrap">${envioValor}</p>
             <p class="text-[11px] ${prazo.classe} truncate">${prazo.texto.split(' · ')[1] || ''}</p>
         </div>`;
@@ -820,9 +1063,16 @@ async function abrirDetalhesPedido(id) {
         : '';
     const extraValor = `${qtd > 1 ? `<p class="text-[11px] text-slate-500">${qtd} × ${moeda(unitario)}</p>` : ''}${desconto}`;
 
+    // Brinde e teste: no lugar de valor e lucro, quanto custou e quanto filamento usou
+    const finEspecial = !ehVenda && typeof financeiroDoPedido === 'function' ? financeiroDoPedido(pedido) : null;
+    const pesoEspecial = finEspecial ? finEspecial.filamentoItens.reduce((acc, i) => acc + i.peso_g, 0) : 0;
+    const destaquesIniciais = ehVenda
+        ? destaque('Valor total', moeda(valorTotalDoPedido(pedido)), extraValor) +
+          destaque('Lucro real', '—', '<p id="destaque-lucro-margem" class="text-[11px] text-slate-500"></p>', 'destaque-lucro')
+        : destaque(`Custo ${{ brinde: 'do brinde', teste: 'do teste', estoque: 'do lote' }[tipo]}`, moeda(finEspecial ? finEspecial.filamento + finEspecial.maquina + finEspecial.frete : 0), '<p class="text-[11px] text-slate-500">não é venda</p>') +
+          destaque('Filamento usado', `${Math.round(pesoEspecial)}g`, finEspecial && finEspecial.falhas > 0 ? '<p class="text-[11px] text-amber-400">inclui falhas</p>' : '');
     document.getElementById('detalhe-pedido-destaques').innerHTML = `
-        ${destaque('Valor total', moeda(valorTotalDoPedido(pedido)), extraValor)}
-        ${destaque('Lucro real', '—', '<p id="destaque-lucro-margem" class="text-[11px] text-slate-500"></p>', 'destaque-lucro')}
+        ${destaquesIniciais}
         ${destaqueEnvio}
         ${destaque('Impressão', calcularTempoTotalImpressao(pedido.tempo_impressao, qtd), qtd > 1 && produto ? `<p class="text-[11px] text-slate-500">${formatarTempoUnidade(produto.tempo_impressao)} por unidade</p>` : '')}
     `;
@@ -857,9 +1107,13 @@ async function abrirDetalhesPedido(id) {
     const freteTexto = Number(pedido.frete_pago) > 0
         ? moeda(pedido.frete_pago)
         : (jaEnviado ? 'não pagou' : '<span class="text-slate-500">informado no envio</span>');
-    const recebidoTexto = pedido.valor_liquido_recebido != null
-        ? `${moeda(pedido.valor_liquido_recebido)}${pedido.data_pagamento ? ` · ${formatarDataPedidoBR(pedido.data_pagamento).slice(0, 5)}` : ''}`
-        : (pedido.data_pagamento ? `pago em ${formatarDataPedidoBR(pedido.data_pagamento)} (estimado)` : '<span class="text-slate-500">não recebido</span>');
+    // Só leitura: o recebimento é marcado no Financeiro
+    const linkFinanceiro = `<button type="button" onclick="fecharDetalhesPedido(); trocarAba('financeiro'); inicializarFinanceiro();" class="ml-1 text-indigo-300 hover:text-indigo-200 underline">gerenciar no Financeiro →</button>`;
+    const recebidoTexto = !pedidoFoiRecebido(pedido)
+        ? `<span class="text-sky-300">🕒 a receber</span>${linkFinanceiro}`
+        : pedido.valor_liquido_recebido != null
+            ? `${moeda(pedido.valor_liquido_recebido)}${pedido.data_pagamento ? ` · ${formatarDataPedidoBR(pedido.data_pagamento).slice(0, 5)}` : ''}`
+            : `recebido em ${formatarDataPedidoBR(pedido.data_pagamento) || '-'} (valor estimado)`;
 
     // Crédito mês a mês: o dinheiro não cai de uma vez; mostra cada parcela com a data e se já caiu
     let linhaRecebimento = linhaDetalhe('Caiu na conta', recebidoTexto, 'text-emerald-400');
@@ -876,9 +1130,12 @@ async function abrirDetalhesPedido(id) {
         );
     }
 
-    document.getElementById('detalhe-pedido-info').innerHTML = `
-        ${linhaDetalhe('Canal de venda', `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${corCanal}"></span>${escaparHtml(canal)}</span>`)}
-        ${linhaDetalhe('Quantidade', `${qtd} un`)}
+    const etiquetaCanal = `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${corCanal}"></span>${escaparHtml(canal)}</span>`;
+    const ehTeste = tipoSemEnvio(pedido); // teste e estoque: sem envio nem frete
+    const prontasDetalhe = Number(pedido.unidades_pronta_entrega) || 0;
+    document.getElementById('detalhe-pedido-info').innerHTML = ehVenda ? `
+        ${linhaDetalhe('Canal de venda', etiquetaCanal)}
+        ${linhaDetalhe('Quantidade', `${qtd} un${prontasDetalhe > 0 ? ` <span class="text-emerald-300">· 📦 ${prontasDetalhe} de ${qtd} em estoque</span>` : ''}`)}
         ${linhaDetalhe('Cliente', escaparHtml(pedido.cliente || '') || vazio, 'text-slate-100 font-semibold')}
         ${linhaDetalhe('Código do pedido', pedido.codigo_pedido ? escaparHtml(pedido.codigo_pedido) : vazio, 'text-slate-200 font-mono')}
         ${linhaDetalhe('Data do pedido', formatarDataPedidoBR(pedido.data_pedido || pedido.created_at) || vazio)}
@@ -891,11 +1148,55 @@ async function abrirDetalhesPedido(id) {
         ${CANAIS_PAGAMENTO_PROPRIO.includes(canal) ? linhaDetalhe('Forma de pagamento', descreverPagamento(pedido) || vazio) : ''}
         ${temFrete ? linhaDetalhe('Frete pago', freteTexto) : ''}
         ${linhaRecebimento}
+    ` : `
+        ${linhaDetalhe('Tipo', etiquetaCanal)}
+        ${linhaDetalhe('Quantidade', `${qtd} un`)}
+        ${tipo === 'estoque'
+            ? linhaDetalhe('Destino', pedido.estoque_lancado ? '<span class="text-emerald-300">✓ já está no estoque pronta entrega</span>' : 'entra no estoque pronta entrega ao concluir')
+            : linhaDetalhe('Para quem', escaparHtml(pedido.cliente || '') || (ehTeste ? '<span class="text-slate-500">uso interno</span>' : vazio), 'text-slate-100 font-semibold')}
+        ${linhaDetalhe('Data', formatarDataPedidoBR(pedido.data_pedido || pedido.created_at) || vazio)}
+        ${linhaDetalhe(ehTeste ? 'Prazo' : 'Prazo de envio', pedido.prazo_envio ? prazo.texto : vazio, prazo.classe)}
+        ${jaEnviado ? linhaDetalhe(ehTeste ? 'Concluído em' : 'Data de envio', pedido.data_envio ? formatarDataPedidoBR(pedido.data_envio) : vazio) : ''}
+        ${jaEnviado && !ehTeste ? linhaDetalhe('Código de rastreio', pedido.codigo_rastreio ? escaparHtml(pedido.codigo_rastreio) : vazio, 'text-slate-200 font-mono') : ''}
+        ${linhaDetalhe('Observações', pedido.observacoes ? `<span class="whitespace-pre-line">${escaparHtml(pedido.observacoes)}</span>` : vazio)}
+        ${!ehTeste ? tituloSecao('Envio') + linhaDetalhe('Frete pago', freteTexto) : ''}
     `;
 
+    // Falhas de impressão: lista com o que foi perdido e quanto custou; dá para desfazer lançamento errado
+    const reimpressoes = reimpressoesDoPedido(pedido);
+    const podeReimprimir = ETAPAS_REIMPRESSAO.includes(pedido.status);
+    const secaoReimpressoes = (reimpressoes.length || podeReimprimir) ? `
+        <div class="flex items-center justify-between pt-3 pb-0.5">
+            <p class="text-[11px] font-semibold text-slate-500">Reimpressões${reimpressoes.length ? ` (${reimpressoes.length})` : ''}</p>
+            ${podeReimprimir ? `<button type="button" onclick="abrirReimpressaoPedido(${pedido.id})" class="text-[11px] font-semibold text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 rounded-md transition">🔁 Registrar falha</button>` : ''}
+        </div>
+        ${reimpressoes.length ? reimpressoes.map(r => {
+            const custo = (r.itens || []).reduce((acc, i) => acc + Number(i.custo_total || 0), 0) + (Number(r.custo_maquina) || 0);
+            return `
+                <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-800/70 text-[11px]">
+                    <span class="min-w-0">
+                        <span class="text-slate-300">${formatarDataPedidoBR(r.data) || ''} · <span class="font-mono">${Math.round(r.peso_g)}g</span></span>
+                        <span class="block text-[10px] text-slate-500 truncate">${r.motivo ? escaparHtml(r.motivo) : 'sem motivo informado'}</span>
+                    </span>
+                    <span class="flex items-center gap-1.5 shrink-0">
+                        <span class="font-mono text-red-300">− ${moeda(custo)}</span>
+                        <button type="button" onclick="desfazerReimpressaoPedido(${pedido.id}, '${r.id}')" title="Desfazer (lançamento errado)" class="text-slate-500 hover:text-red-300 px-1 rounded hover:bg-red-500/10">✕</button>
+                    </span>
+                </div>`;
+        }).join('') : '<p class="text-[11px] text-slate-500 py-1">Nenhuma falha registrada.</p>'}
+    ` : '';
+
+    const impressoraPedido = impressoraDoPedido(pedido);
+    const linhaImpressora = impressoraPedido
+        ? linhaDetalhe(pedido.status === 'Em Produção' ? 'Imprimindo na' : 'Impresso na', `<span class="inline-flex items-center gap-1">${ICONE_IMPRESSORA}${escaparHtml(impressoraPedido.nome)}</span>`, 'text-indigo-300 font-semibold')
+        : (pedido.status === 'Em Produção' && !vendaSoProntaEntrega(pedido)
+            ? linhaDetalhe('Impressora', `<button type="button" onclick="definirImpressoraDoPedido(${pedido.id}).then(() => abrirDetalhesPedido(${pedido.id}))" class="text-amber-300 hover:text-amber-200 font-semibold">escolher impressora</button>`)
+            : '');
     document.getElementById('detalhe-pedido-producao').innerHTML = `
+        ${linhaImpressora}
         <p class="text-[11px] font-semibold text-slate-500 pt-1 pb-0.5">Filamento deste pedido</p>
         ${linhasFilamento}
+        ${secaoReimpressoes}
         ${tituloSecao('Ficha do produto')}
         ${linhasProduto}
     `;
@@ -912,6 +1213,7 @@ function mostrarFinanceiroDoDetalhe(pedido) {
     if (typeof renderizarResumoFinanceiroPedido !== 'function' || typeof financeiroDoPedido !== 'function') return;
     renderizarResumoFinanceiroPedido(pedido);
 
+    if (!pedidoEhVenda(pedido)) return;
     const f = financeiroDoPedido(pedido);
     const elLucro = document.getElementById('destaque-lucro');
     if (elLucro) {
@@ -931,6 +1233,7 @@ function fecharDetalhesPedido() {
 function alternarModoEdicaoPedido(editando) {
     pedidoEmEdicao = editando;
     document.getElementById('detalhe-pedido-info').classList.toggle('hidden', editando);
+    document.getElementById('detalhe-pedido-historico')?.classList.toggle('hidden', editando);
     document.getElementById('form-editar-pedido').classList.toggle('hidden', !editando);
     document.getElementById('detalhe-btn-editar').classList.toggle('hidden', editando);
     document.getElementById('detalhe-pedido-rodape').classList.toggle('hidden', editando);
@@ -1041,6 +1344,36 @@ function entrarModoEdicaoPedido() {
         atualizarResumoEdicaoPedido = atualizarResumo;
     }
 
+    // Brinde e teste: sem canal, código, valor e pagamento (o tipo não muda depois de criado)
+    const especial = !pedidoEhVenda(pedido);
+    const ehTeste = tipoSemEnvio(pedido);
+    const ehEstoque = tipoDoPedido(pedido) === 'estoque';
+    ['bloco-editar-canal', 'campo-editar-codigo', 'campo-editar-valor'].forEach(idCampo =>
+        document.getElementById(idCampo)?.classList.toggle('hidden', especial));
+    // Recebimento é do Financeiro: o campo "Caiu na conta" não aparece mais na edição do pedido
+    document.getElementById('campo-editar-liquido')?.classList.add('hidden');
+    // Lote de estoque não tem destinatário
+    document.getElementById('grade-editar-cliente').classList.toggle('hidden', ehEstoque);
+    // Quantidade fixa quando envolve peças prontas: mudar mexeria no estoque pronta entrega
+    const qtdTravada = ehEstoque || (Number(pedido.unidades_pronta_entrega) || 0) > 0;
+    const inputQtd = document.getElementById('input-editar-unidades');
+    inputQtd.readOnly = qtdTravada;
+    inputQtd.classList.toggle('opacity-60', qtdTravada);
+    inputQtd.title = qtdTravada ? 'A quantidade não muda aqui porque envolve o estoque pronta entrega. Para corrigir, exclua e crie de novo.' : '';
+    if (especial) document.getElementById('input-editar-bloco-pagamento').classList.add('hidden');
+    document.getElementById('bloco-editar-qtd').classList.toggle('col-span-1', !especial);
+    document.getElementById('bloco-editar-qtd').classList.toggle('col-span-4', especial);
+    document.getElementById('grade-editar-cliente').classList.toggle('grid-cols-2', !especial);
+    document.getElementById('input-editar-valor').required = !especial;
+    document.getElementById('rotulo-editar-cliente').textContent = especial
+        ? (ehTeste ? 'Para quem (opcional)' : 'Para quem *')
+        : 'Nome do Cliente *';
+    document.getElementById('input-editar-cliente').required = !ehTeste && !(especial && ehEstoque);
+    document.getElementById('rotulo-editar-prazo').textContent = ehTeste ? 'Prazo (opcional)' : 'Prazo de Envio *';
+    document.getElementById('input-editar-prazo').required = !ehTeste;
+    document.getElementById('titulo-editar-valores').textContent = especial ? 'Envio' : 'Valores do pedido';
+    document.getElementById('titulo-editar-valores').classList.toggle('hidden', ehTeste);
+
     alternarModoEdicaoPedido(true);
     document.getElementById('input-editar-cliente')?.focus();
 }
@@ -1064,7 +1397,7 @@ function perguntarDadosEnvio(pedido) {
         const btnFechar = document.getElementById('btn-fechar-envio');
 
         document.getElementById('envio-resumo').textContent =
-            `Pedido nº ${pedido.id} · ${nomeCanalPedido(pedido)} · ${pedido.cliente || 'Cliente'} · ${pedido.produto || ''}`;
+            `${tituloDoPedido(pedido, false)} · ${nomeCanalPedido(pedido)} · ${pedido.cliente || 'Cliente'} · ${pedido.produto || ''}`;
         inputRastreio.value = pedido.codigo_rastreio || '';
         erro.classList.add('hidden');
 
@@ -1108,7 +1441,7 @@ function perguntarDadosEnvio(pedido) {
     });
 }
 
-// Pergunta o valor que realmente caiu na conta ao marcar "Pagamento Recebido".
+// Pergunta o valor que realmente caiu na conta e a data, ao marcar o recebimento no Financeiro.
 // Resolve com { liquido } (número ou null = usar estimativa) ou null se cancelado.
 function perguntarValorRecebido(pedido) {
     return new Promise((resolve) => {
@@ -1138,6 +1471,8 @@ function perguntarValorRecebido(pedido) {
             ? `Informe quanto cai na conta em cada parcela. O sistema multiplica por ${parcelas} e cada parcela entra no Fluxo de Caixa no mês dela.`
             : 'Já vem preenchido com a estimativa. Ajuste para o valor exato do repasse da plataforma. Se a plataforma descontou frete do repasse, ele já está incluído aqui.';
         input.value = estimadoParcela.toFixed(2);
+        const inputData = document.getElementById('input-data-recebimento');
+        if (inputData) inputData.value = hojeISO();
         modal.classList.remove('hidden');
         input.focus();
         input.select();
@@ -1155,9 +1490,9 @@ function perguntarValorRecebido(pedido) {
         };
         const onConfirmar = () => {
             const valor = parseFloat(input.value);
-            finalizar({ liquido: isNaN(valor) ? null : Math.round(valor * parcelas * 100) / 100 });
+            finalizar({ liquido: isNaN(valor) ? null : Math.round(valor * parcelas * 100) / 100, data: inputData?.value || hojeISO() });
         };
-        const onSemValor = () => finalizar({ liquido: null });
+        const onSemValor = () => finalizar({ liquido: null, data: inputData?.value || hojeISO() });
         const onFechar = () => finalizar(null);
 
         btnConfirmar.addEventListener('click', onConfirmar);
@@ -1186,19 +1521,23 @@ async function salvarEdicaoPedido(event) {
         ...lerPagamentoDoFormulario('input-editar')
     };
 
-    // No crédito mês a mês o campo é o valor de cada parcela; grava o total
-    const liquidoInput = document.getElementById('input-editar-liquido')?.value;
-    pedidoAtualizado.valor_liquido_recebido = liquidoInput !== '' && liquidoInput != null
-        ? Math.round(parseFloat(liquidoInput) * parcelasDoLiquidoNaEdicao() * 100) / 100
-        : null;
+    // O valor que caiu na conta não é editado aqui: o recebimento é marcado no Financeiro
 
     const original = listaPedidosGlobal.find(p => String(p.id) === String(id));
+    // Brinde e teste: continuam sem canal de venda, valor e pagamento
+    if (original && !pedidoEhVenda(original)) {
+        Object.assign(pedidoAtualizado, {
+            origem: original.origem, codigo_pedido: null, valor_total: 0, valor_liquido_recebido: null,
+            forma_pagamento: null, parcelas: null, recebimento_parcelado: null, juros_cliente: null,
+            frete_pago: tipoDoPedido(original) === 'brinde' ? pedidoAtualizado.frete_pago : 0
+        });
+    }
     if (original && pedidoJaEnviado(original)) {
         pedidoAtualizado.data_envio = document.getElementById('input-editar-data-envio')?.value || null;
         pedidoAtualizado.codigo_rastreio = document.getElementById('input-editar-rastreio')?.value.trim() || null;
     }
     // Grava o preço de catálogo do canal escolhido: pedido antigo sem ele, ou canal trocado (cada canal tem o seu)
-    if (original && (!(Number(original.valor_catalogo) > 0) || normalizarOrigem(original.origem) !== pedidoAtualizado.origem)) {
+    if (original && pedidoEhVenda(original) && (!(Number(original.valor_catalogo) > 0) || normalizarOrigem(original.origem) !== pedidoAtualizado.origem)) {
         const catalogo = catalogoNoCanalDaEdicao();
         if (catalogo > 0) pedidoAtualizado.valor_catalogo = catalogo;
     }
@@ -1327,7 +1666,8 @@ function alternarValorPersonalizadoEdicao() {
 }
 
 // Frete pago por fora só existe em Site e WhatsApp; nos marketplaces ele sai do repasse
-const CANAIS_COM_FRETE = ['Site', 'WhatsApp'];
+// Brinde enviado também tem frete, que sai do seu bolso (informado no "Enviar", direto no card)
+const CANAIS_COM_FRETE = ['Site', 'WhatsApp', 'Brinde'];
 
 // Forma de pagamento (Site e WhatsApp). prefixo = 'input' (cadastro) ou 'input-editar' (edição).
 // Mostra parcelas/recebimento/juros só no crédito e exibe a taxa que será somada à do canal.
@@ -1405,9 +1745,16 @@ function descreverPagamento(pedido) {
     return `Crédito ${pedido.parcelas}x · ${recebe}${pedido.juros_cliente ? ' · juros do cliente' : ''}`;
 }
 
+// Frete: Site, WhatsApp e Brinde informam no "Enviar"; nos marketplaces ele já sai do repasse da plataforma
 function ajustarFretePorCanal() {
     const canal = document.getElementById('input-origem')?.value;
-    document.getElementById('campo-frete-novo-pedido')?.classList.toggle('hidden', !CANAIS_COM_FRETE.includes(canal));
+    const campo = document.getElementById('campo-frete-novo-pedido');
+    const input = document.getElementById('input-frete-novo-aviso');
+    if (!campo) return;
+    campo.classList.toggle('hidden', !canal);
+    if (input) input.placeholder = CANAIS_COM_FRETE.includes(canal)
+        ? 'Informado na hora do envio, junto com o rastreio'
+        : 'Já descontado no repasse da plataforma';
 }
 
 // WhatsApp não tem código de marketplace: o sistema gera 4 números (sem repetir) e trava o campo.
@@ -1446,6 +1793,8 @@ function ajustarCodigoPorCanal(idSelectCanal, idCampoCodigo, manterExistente = f
 async function abrirModalNovoPedido() {
     const modal = document.getElementById('modal-novo-pedido');
     if (modal) {
+        // Mesmo formulário nas duas abas: em Brindes e Testes o campo de canal lista só Brinde e Teste
+        montarOpcoesCanalNovoPedido();
         const form = document.getElementById('form-pedido');
         if (form) form.reset();
         ajustarCodigoPorCanal('input-origem', 'input-codigo');
@@ -1459,6 +1808,9 @@ async function abrirModalNovoPedido() {
         const inputData = document.getElementById('input-data-pedido');
         if (inputData) inputData.value = hoje;
 
+        reiniciarItensNovoPedido();
+        aoTrocarCanalNovoPedido();
+
         if (typeof carregarProdutos === 'function') {
             await carregarProdutos();
         }
@@ -1467,149 +1819,512 @@ async function abrirModalNovoPedido() {
     }
 }
 
+const OPCOES_CANAL_VENDA = [['Shopee', 'Shopee'], ['Mercado Livre', 'Mercado Livre'], ['Site', 'Site'], ['WhatsApp', 'WhatsApp / Venda Direta']];
+const OPCOES_CANAL_BRINDES = [['Brinde', '🎁 Brinde'], ['Teste', '🧪 Teste'], ['Estoque', '📦 Estoque (peças prontas)']];
+const TIPO_POR_CANAL = { Brinde: 'brinde', Teste: 'teste', Estoque: 'estoque' };
+
+function montarOpcoesCanalNovoPedido() {
+    const select = document.getElementById('input-origem');
+    const brindes = quadroPedidosAtual === 'brindes';
+    if (select.dataset.quadro === quadroPedidosAtual) return;
+    select.dataset.quadro = quadroPedidosAtual;
+    select.innerHTML = (brindes ? OPCOES_CANAL_BRINDES : OPCOES_CANAL_VENDA)
+        .map(([valor, texto]) => `<option value="${valor}">${texto}</option>`).join('');
+    document.getElementById('rotulo-canal-novo').textContent = brindes ? 'Tipo *' : 'Canal de Venda *';
+}
+
+// Troca de canal (ou de Brinde/Teste) no formulário de novo pedido
+function aoTrocarCanalNovoPedido() {
+    const canal = document.getElementById('input-origem').value;
+    const tipo = TIPO_POR_CANAL[canal] || 'venda';
+    escolherTipoNovoPedido(tipo);
+    ajustarCodigoPorCanal('input-origem', 'input-codigo');
+    ajustarFretePorCanal();
+    if (tipo === 'venda') ajustarPagamentoPorCanal('input');
+    if (typeof atualizarPrecosItensExtras === 'function') atualizarPrecosItensExtras();
+    autoPreencherProduto();
+    // Ajusta de novo os campos de brinde/teste/estoque depois das funções de venda
+    escolherTipoNovoPedido(tipo);
+}
+
+// Venda: avisa quantas peças prontas existem e quantas este pedido vai usar
+function atualizarAvisoProntaEntrega() {
+    const aviso = document.getElementById('info-pronta-entrega-novo');
+    if (!aviso) return;
+    const tipo = document.getElementById('input-tipo-pedido')?.value || 'venda';
+    const select = document.getElementById('input-produto-sku');
+    const produto = (typeof listaProdutosGlobal !== 'undefined' ? listaProdutosGlobal : []).find(p => String(p.id) === String(select?.value));
+    const prontas = Math.max(Number(produto?.estoque_pronta_entrega) || 0, 0);
+    if (!produto || prontas <= 0) { aviso.classList.add('hidden'); return; }
+
+    const qtd = parseInt(document.getElementById('input-unidades')?.value, 10) || 1;
+    const usa = Math.min(prontas, qtd);
+    aviso.classList.remove('hidden');
+    aviso.innerHTML = tipo !== 'venda'
+        ? `📦 ${prontas} peça(s) pronta(s) em estoque deste produto.`
+        : usa >= qtd
+            ? `📦 <strong>${prontas} pronta(s) em estoque.</strong> Este pedido usa ${usa}: não precisa imprimir e vai direto para a embalagem.`
+            : `📦 <strong>${prontas} pronta(s) em estoque.</strong> Este pedido usa ${usa} e imprime as outras ${qtd - usa}.`;
+}
+
+// Mostra ou esconde os campos do formulário de novo pedido para 'venda', 'brinde', 'teste' ou 'estoque'
+function escolherTipoNovoPedido(tipo) {
+    const especial = !!TIPOS_ESPECIAIS_PEDIDO[tipo];
+    const ehEstoque = tipo === 'estoque';
+    const ehTeste = tipo === 'teste' || ehEstoque; // sem envio: "para quem" e prazo opcionais, sem frete
+    const el = (id) => document.getElementById(id);
+    el('input-tipo-pedido').value = especial ? tipo : 'venda';
+    // Vários produtos no mesmo pedido: só em vendas
+    el('bloco-itens-extras')?.classList.toggle('hidden', especial);
+
+    ['campo-codigo-novo', 'bloco-valor-novo'].forEach(id => el(id).classList.toggle('hidden', especial));
+    el('grade-cliente-novo').classList.toggle('grid-cols-2', !especial);
+    el('grade-cliente-novo').classList.toggle('hidden', ehEstoque); // lote de estoque não tem destinatário
+    el('input-valor').required = !especial;
+    if (especial) el('input-bloco-pagamento').classList.add('hidden');
+    else ajustarPagamentoPorCanal('input');
+
+    el('rotulo-cliente-novo').textContent = especial ? (ehTeste ? 'Para quem (opcional)' : 'Para quem *') : 'Nome do Cliente *';
+    el('input-cliente').required = !ehTeste;
+    el('input-cliente').placeholder = especial
+        ? (ehTeste ? 'Ex: teste de cor nova, protótipo' : 'Ex: influenciador, cliente fiel')
+        : 'Ex: Dean Winchester';
+    el('rotulo-prazo-novo').textContent = ehTeste ? 'Prazo (opcional)' : 'Prazo de Envio *';
+    el('input-prazo').required = !ehTeste;
+
+    // Brinde é enviado: o frete é informado no "Enviar"; teste não sai de casa
+    if (especial) el('campo-frete-novo-pedido').classList.toggle('hidden', ehTeste);
+    else ajustarFretePorCanal();
+
+    el('modal-titulo').textContent = {
+        venda: '🛍️ Cadastrar Novo Pedido', brinde: '🎁 Cadastrar Novo Brinde',
+        teste: '🧪 Cadastrar Novo Teste', estoque: '📦 Produzir para o Estoque'
+    }[especial ? tipo : 'venda'];
+    el('btn-salvar-novo-pedido').textContent = {
+        venda: 'Salvar Pedido', brinde: 'Salvar Brinde', teste: 'Salvar Teste', estoque: 'Salvar Lote'
+    }[especial ? tipo : 'venda'];
+    atualizarAvisoProntaEntrega();
+}
+
 function fecharModalNovoPedido() {
     const modal = document.getElementById('modal-novo-pedido');
     if (modal) modal.classList.add('hidden');
 }
 
 // Salva o novo pedido e executa a verificação não-bloqueante de insumos
+// ==========================================
+// NOVO PEDIDO: cores (filamentos com gramas) e vários produtos no mesmo pedido
+// ==========================================
+// Produto 1 usa os campos principais do formulário; os demais ficam em itensExtrasNovoPedido.
+// Cada produto vira um card com o mesmo número: "Pedido nº 45 · 1/3", "2/3"...
+let filamentosItemPrincipal = [];   // [{ filamento_id, gramas }] por peça
+let itensExtrasNovoPedido = [];      // [{ produtoId, qtd, valor, valorManual, filamentos: [...] }]
+
+const filamentosDisponiveisPedido = () => (typeof listaFilamentosGlobal !== 'undefined' && Array.isArray(listaFilamentosGlobal) ? listaFilamentosGlobal : []);
+const produtoPorIdPedido = (id) => (Array.isArray(listaProdutosGlobal) ? listaProdutosGlobal.find(p => String(p.id) === String(id)) : null) || null;
+
+// Cores padrão do produto (cadastro), com os gramas de cada uma
+function filamentosPadraoDoProduto(produto) {
+    if (!produto || typeof insumosComGramas !== 'function') return [];
+    return insumosComGramas(produto, filamentosDisponiveisPedido())
+        .filter(i => i.filamento_id)
+        .map(i => ({ filamento_id: Number(i.filamento_id), gramas: Math.round(i.gramas * 10) / 10 }));
+}
+
+// Linha "Cores": um seletor por posição; trocar a cor mantém os gramas daquela posição
+function htmlEscolhaCores(lista, itemIdx) {
+    if (!lista.length) return '';
+    const filamentos = filamentosDisponiveisPedido();
+    return `
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="text-slate-500">Cores:</span>
+            ${lista.map((c, slot) => `
+                <span class="inline-flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg pl-1 pr-2 py-0.5">
+                    <select onchange="mudarCorItemPedido(${itemIdx}, ${slot}, this.value)" title="Troque se o cliente pediu outra cor (os gramas continuam os mesmos)" class="bg-transparent text-slate-100 text-[11px] focus:outline-none max-w-[150px]">
+                        ${filamentos.filter(f => !f.arquivado || String(f.id) === String(c.filamento_id)).map(f => `<option value="${f.id}" ${String(f.id) === String(c.filamento_id) ? 'selected' : ''}>${escaparHtml(`${f.material || ''} ${f.cor || ''}`.trim())}</option>`).join('')}
+                    </select>
+                    <span class="font-mono text-slate-400">${Math.round(c.gramas * 10) / 10} g</span>
+                </span>`).join('')}
+        </div>`;
+}
+
+function renderizarCoresPrincipal() {
+    const el = document.getElementById('pedido-filamentos-principal');
+    if (el) el.innerHTML = htmlEscolhaCores(filamentosItemPrincipal, -1);
+}
+
+// Chamado quando o produto principal muda: volta às cores do cadastro
+function aoEscolherProdutoPrincipal() {
+    const select = document.getElementById('input-produto-sku');
+    filamentosItemPrincipal = filamentosPadraoDoProduto(produtoPorIdPedido(select?.value));
+    renderizarCoresPrincipal();
+    atualizarTotalItensPedido();
+}
+
+function mudarCorItemPedido(itemIdx, slot, filamentoId) {
+    const lista = itemIdx < 0 ? filamentosItemPrincipal : itensExtrasNovoPedido[itemIdx]?.filamentos;
+    if (!lista || !lista[slot]) return;
+    lista[slot].filamento_id = Number(filamentoId);
+}
+
+function precoExtraNoCanal(produto) {
+    if (!produto) return 0;
+    const canal = document.getElementById('input-origem')?.value;
+    return typeof precoProdutoNoCanal === 'function' ? precoProdutoNoCanal(produto, canal) : Number(produto.preco_base) || 0;
+}
+
+function adicionarItemExtraPedido() {
+    itensExtrasNovoPedido.push({ produtoId: '', qtd: 1, valor: 0, valorManual: false, filamentos: [] });
+    renderizarItensExtrasPedido();
+}
+function removerItemExtraPedido(i) {
+    itensExtrasNovoPedido.splice(i, 1);
+    renderizarItensExtrasPedido();
+}
+function mudarProdutoItemExtra(i, id) {
+    const item = itensExtrasNovoPedido[i];
+    const produto = produtoPorIdPedido(id);
+    item.produtoId = id;
+    item.filamentos = filamentosPadraoDoProduto(produto);
+    if (!item.valorManual) item.valor = precoExtraNoCanal(produto);
+    renderizarItensExtrasPedido();
+}
+function mudarQtdItemExtra(i, v) {
+    itensExtrasNovoPedido[i].qtd = Math.max(parseInt(v, 10) || 1, 1);
+    atualizarTotalItensPedido();
+}
+function mudarValorItemExtra(i, v) {
+    itensExtrasNovoPedido[i].valor = parseFloat(v) || 0;
+    itensExtrasNovoPedido[i].valorManual = true;
+    atualizarTotalItensPedido();
+}
+// Trocou o canal: os produtos extras sem valor digitado seguem o preço do catálogo do novo canal
+function atualizarPrecosItensExtras() {
+    itensExtrasNovoPedido.forEach(item => {
+        if (!item.valorManual) item.valor = precoExtraNoCanal(produtoPorIdPedido(item.produtoId));
+    });
+    renderizarItensExtrasPedido();
+}
+
+function renderizarItensExtrasPedido() {
+    const el = document.getElementById('pedido-itens-extras');
+    if (!el) return;
+    const opcoesProduto = document.getElementById('input-produto-sku')?.innerHTML || '';
+    el.innerHTML = itensExtrasNovoPedido.map((item, i) => `
+        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wide text-indigo-300">Produto ${i + 2}</span>
+                <button type="button" onclick="removerItemExtraPedido(${i})" title="Tirar este produto do pedido" class="text-slate-400 hover:text-red-300 text-xs">✕</button>
+            </div>
+            <div class="grid grid-cols-[1fr_70px_110px] gap-2">
+                <select onchange="mudarProdutoItemExtra(${i}, this.value)" class="item-extra-produto bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100">${opcoesProduto}</select>
+                <input type="number" min="1" value="${item.qtd}" oninput="mudarQtdItemExtra(${i}, this.value)" title="Quantidade" class="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 text-center">
+                <input type="number" min="0" step="0.01" value="${item.valor ? Number(item.valor).toFixed(2) : ''}" oninput="mudarValorItemExtra(${i}, this.value)" placeholder="Valor unit." title="Valor unitário (vem do catálogo do canal; dá para mudar)" class="bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 text-right">
+            </div>
+            ${htmlEscolhaCores(item.filamentos, i)}
+        </div>`).join('');
+    // Marca o produto escolhido em cada seletor (o HTML das opções é copiado do produto 1)
+    el.querySelectorAll('.item-extra-produto').forEach((sel, i) => { sel.value = itensExtrasNovoPedido[i].produtoId || ''; });
+    atualizarTotalItensPedido();
+}
+
+function atualizarTotalItensPedido() {
+    const el = document.getElementById('pedido-total-itens');
+    if (!el) return;
+    if (!itensExtrasNovoPedido.length) { el.textContent = ''; return; }
+    const qtd1 = parseInt(document.getElementById('input-unidades')?.value, 10) || 1;
+    const valor1 = parseFloat(document.getElementById('input-valor')?.value) || 0;
+    const total = valor1 * qtd1 + itensExtrasNovoPedido.reduce((acc, it) => acc + (Number(it.valor) || 0) * (Number(it.qtd) || 1), 0);
+    el.innerHTML = `${itensExtrasNovoPedido.length + 1} produtos · total <strong class="text-slate-100 font-mono">${total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>`;
+}
+
+function reiniciarItensNovoPedido() {
+    filamentosItemPrincipal = [];
+    itensExtrasNovoPedido = [];
+    renderizarCoresPrincipal();
+    renderizarItensExtrasPedido();
+}
+
+// Tira o filamento dos carretéis escolhidos, pelos gramas de cada um (× unidades a imprimir)
+async function abaterFilamentosEscolhidos(lista, unidades) {
+    const detalhe = [];
+    for (const c of lista) {
+        const peso = (Number(c.gramas) || 0) * unidades;
+        if (!(peso > 0) || !c.filamento_id) continue;
+        const carretel = filamentosDisponiveisPedido().find(f => String(f.id) === String(c.filamento_id));
+        const atualizado = await abaterEstoqueFilamento(c.filamento_id, peso);
+        const custoG = Number((atualizado || carretel || {}).custo_medio_g || 0);
+        detalhe.push({
+            filamento_id: Number(c.filamento_id),
+            nome: carretel ? `${carretel.material || ''} ${carretel.cor || ''}`.trim() : 'Filamento',
+            peso_g: Math.round(peso * 100) / 100,
+            custo_g: custoG,
+            custo_total: Math.round(peso * custoG * 100) / 100
+        });
+    }
+    return detalhe;
+}
+
+// Texto de insumo do pedido a partir das cores escolhidas (o resto do sistema lê esse texto)
+function textoInsumoEscolhido(lista) {
+    const filamentos = filamentosDisponiveisPedido();
+    return lista.filter(c => c.filamento_id).map(c => {
+        const f = filamentos.find(x => String(x.id) === String(c.filamento_id));
+        return `[ID:${c.filamento_id}] ${f ? `${f.material || ''} ${f.cor || ''}`.trim() : 'Filamento'}`;
+    }).join(', ');
+}
+
 async function salvarNovoPedido(event) {
     event.preventDefault();
 
     const select = document.getElementById('input-produto-sku');
+    const produtoPrincipal = produtoPorIdPedido(select?.value);
     const option = select ? select.options[select.selectedIndex] : null;
-    const nomeProduto = option ? option.getAttribute('data-nome') : '';
-    const insumoProduto = option ? option.getAttribute('data-insumo') : '';
-    const tempoImpressao = option ? option.getAttribute('data-tempo') : '';
-    const produtoIdSelecionado = select && select.value ? select.value : null;
-    
-    // Carretel principal = primeiro filamento do produto (o abate usa todos os filamentos do produto)
-    const filamentosDoProduto = (typeof listaFilamentosGlobal !== 'undefined' && typeof resolverCarreteisDoInsumo === 'function')
-        ? resolverCarreteisDoInsumo(insumoProduto, listaFilamentosGlobal)
-        : [];
-    const filamentoId = filamentosDoProduto.length > 0 ? filamentosDoProduto[0].id : null;
+    const tipoNovo = document.getElementById('input-tipo-pedido')?.value || 'venda';
 
-    const qtdUnidades = parseInt(document.getElementById('input-unidades')?.value, 10) || 1;
-
-    let pesoUnitario = 0;
-    let prodEncontrado = null;
-
-    if (typeof listaProdutosGlobal !== 'undefined' && Array.isArray(listaProdutosGlobal)) {
-        prodEncontrado = listaProdutosGlobal.find(p => 
-            String(p.id) === String(produtoIdSelecionado) ||
-            (p.sku && p.sku === select?.value) ||
-            (p.nome && p.nome.toLowerCase() === (nomeProduto || '').toLowerCase())
-        );
-
-        if (prodEncontrado && prodEncontrado.peso_gramas) {
-            pesoUnitario = parseFloat(prodEncontrado.peso_gramas) || 0;
+    // Lista de produtos do pedido: o principal + os extras (só em vendas)
+    const itens = [{
+        produto: produtoPrincipal,
+        nome: (option && option.getAttribute('data-nome')) || produtoPrincipal?.nome || select?.value,
+        tempo: (option && option.getAttribute('data-tempo')) || produtoPrincipal?.tempo_impressao || '',
+        qtd: parseInt(document.getElementById('input-unidades')?.value, 10) || 1,
+        valor: parseFloat(document.getElementById('input-valor')?.value) || 0,
+        valorCatalogo: precoCatalogoSelecionado() || null,
+        filamentos: filamentosItemPrincipal.length ? filamentosItemPrincipal : filamentosPadraoDoProduto(produtoPrincipal)
+    }];
+    if (!TIPOS_ESPECIAIS_PEDIDO[tipoNovo]) {
+        for (const extra of itensExtrasNovoPedido) {
+            const p = produtoPorIdPedido(extra.produtoId);
+            if (!p) {
+                dialogoAviso({ titulo: 'Produto não escolhido', mensagem: 'Escolha o produto de cada linha extra ou tire a linha com o ✕.' });
+                return;
+            }
+            itens.push({ produto: p, nome: p.nome, tempo: p.tempo_impressao || '', qtd: extra.qtd, valor: Number(extra.valor) || 0,
+                valorCatalogo: precoExtraNoCanal(p) || null, filamentos: extra.filamentos });
         }
     }
 
-    const pesoTotalConsumido = pesoUnitario * qtdUnidades;
-
-    const novoPedido = {
+    // Dados comuns a todos os itens (cliente, canal, código, prazo, pagamento)
+    const base = {
         origem: document.getElementById('input-origem')?.value,
-        produto: nomeProduto || (prodEncontrado ? prodEncontrado.nome : select?.value),
         cliente: document.getElementById('input-cliente')?.value,
         codigo_pedido: document.getElementById('input-codigo')?.value,
-        valor_total: parseFloat(document.getElementById('input-valor')?.value) || 0,
-        valor_catalogo: precoCatalogoSelecionado() || null,
-        filamento_id: filamentoId ? parseInt(filamentoId, 10) : null,
-        peso_consumido_g: pesoTotalConsumido,
-        quantidade_unidades: qtdUnidades,
         data_pedido: document.getElementById('input-data-pedido')?.value || new Date().toISOString().split('T')[0],
         prazo_envio: document.getElementById('input-prazo')?.value || null,
         observacoes: document.getElementById('input-obs')?.value,
-        tempo_impressao: tempoImpressao,
-        insumo: insumoProduto,
         frete_pago: 0,
         ...lerPagamentoDoFormulario('input'),
         status: 'Novo Pedido',
         status_pagamento: 'Pendente'
     };
-
-    // Congela taxa do canal + forma de pagamento, imposto e custo de máquina pela configuração vigente hoje
-    if (typeof calcularValoresFinanceirosPedido === 'function') {
-        if (typeof carregarConfigFinanceira === 'function') await carregarConfigFinanceira();
-        Object.assign(novoPedido, calcularValoresFinanceirosPedido({
-            origem: novoPedido.origem,
-            valorUnitario: novoPedido.valor_total,
-            quantidade: qtdUnidades,
-            tempoImpressao: tempoImpressao,
-            formaPagamento: novoPedido.forma_pagamento,
-            parcelas: novoPedido.parcelas,
-            jurosCliente: novoPedido.juros_cliente
-        }));
+    if (TIPOS_ESPECIAIS_PEDIDO[tipoNovo]) {
+        // Brinde, teste e estoque: sem canal de venda, código, valor e pagamento. O número (Brinde 1, 2…) vem do banco.
+        Object.assign(base, {
+            tipo: tipoNovo,
+            origem: TIPOS_ESPECIAIS_PEDIDO[tipoNovo].nome,
+            cliente: (base.cliente || '').trim(),
+            codigo_pedido: null,
+            forma_pagamento: null, parcelas: null, recebimento_parcelado: null, juros_cliente: null
+        });
     }
-
-    // Verificação de disponibilidade de filamento antes de abater
-    const checkEstoque = verificarEstoqueFilamentoPedido(novoPedido, false);
+    if (typeof carregarConfigFinanceira === 'function') await carregarConfigFinanceira();
 
     try {
-        const { data: pedidoCriado, error } = await _supabase.from('pedidos').insert([novoPedido]).select().single();
-        if (error) throw error;
-
-        // Abate o filamento uma única vez, na criação do pedido (a exclusão faz o estorno).
-        // Mesmo com saldo insuficiente o abate ocorre (saldo negativo = quanto falta repor).
-        const detalheInsumo = pesoTotalConsumido > 0
-            ? await abaterFilamentosDoProduto(novoPedido.produto, pesoTotalConsumido)
-            : [];
-
-        // Abate estoque pronta-entrega do produto no catálogo (só as unidades que existirem)
-        const idOuNomeProduto = prodEncontrado ? prodEncontrado.id : (produtoIdSelecionado || novoPedido.produto);
-        const unidadesProntaEntrega = await abaterEstoqueProdutoProntaEntrega(idOuNomeProduto, qtdUnidades);
-
-        // Congela no pedido o custo do filamento (custo médio do momento) e as unidades tiradas da pronta-entrega
-        if (pedidoCriado?.id) {
-            const { error: errCusto } = await _supabase
-                .from('pedidos')
-                .update({
-                    custo_insumo: detalheInsumo.length > 0
-                        ? Math.round(detalheInsumo.reduce((acc, d) => acc + d.custo_total, 0) * 100) / 100
-                        : null,
-                    custo_insumo_detalhe: detalheInsumo.length > 0 ? detalheInsumo : null,
-                    unidades_pronta_entrega: unidadesProntaEntrega
-                })
-                .eq('id', pedidoCriado.id);
-            if (errCusto) console.error('Erro ao gravar custo do insumo no pedido:', errCusto);
+        const total = itens.length;
+        let grupo = null;
+        const avisosFalta = [];
+        for (let k = 0; k < total; k++) {
+            const resultado = await criarItemDoPedido(base, itens[k], tipoNovo, total > 1 ? { item_numero: k + 1, item_total: total, grupo_pedido: grupo } : null);
+            if (!resultado) continue;
+            // O número do pedido é o id do primeiro item: os outros apontam para ele
+            if (total > 1 && k === 0) {
+                grupo = resultado.pedido.id;
+                await _supabase.from('pedidos').update({ grupo_pedido: grupo }).eq('id', grupo);
+            }
+            if (resultado.falta) avisosFalta.push(resultado.falta);
         }
 
         fecharModalNovoPedido();
         await carregarPedidos();
 
-        // Notificação de aviso se houver falta de insumo (NÃO BLOQUEIA)
-        if (!checkEstoque.disponivel && pesoTotalConsumido > 0) {
-            const faltando = checkEstoque.carreteis
-                .filter(c => c.emFalta)
-                .map(c => `${c.nome}: ${c.saldo}g disp. / ${Math.round(c.necessario)}g nec.`)
-                .join('; ');
-            mostrarToastAviso(
-                'Pedido Criado com Alerta!',
-                `O pedido #${novoPedido.codigo_pedido || 'Novo'} foi registrado na fila, mas há Falta de Insumo no Estoque (${faltando || 'carretel do produto não encontrado no estoque'}).`
-            );
+        // Aviso (não bloqueia) quando falta filamento: o card fica travado até repor
+        if (avisosFalta.length) {
+            mostrarToastAviso('Pedido Criado com Alerta!', `O pedido foi registrado na fila, mas há Falta de Insumo no Estoque (${avisosFalta.join('; ')}).`);
         }
     } catch (err) {
         alert('Erro ao salvar pedido: ' + err.message);
     }
 }
 
+// Cria um card (um produto do pedido): grava, tira as peças prontas e o filamento das cores escolhidas,
+// e congela os custos. Devolve { pedido, falta } (falta = texto do aviso de filamento, se houver)
+async function criarItemDoPedido(base, item, tipoNovo, grupoInfo) {
+    const qtd = item.qtd;
+    const pesoUnitario = item.filamentos.reduce((acc, c) => acc + (Number(c.gramas) || 0), 0) || Number(item.produto?.peso_gramas) || 0;
+    const insumoTexto = item.filamentos.length ? textoInsumoEscolhido(item.filamentos) : (item.produto?.insumo_padrao || '');
+    const novoPedido = {
+        ...base,
+        produto: item.nome,
+        valor_total: TIPOS_ESPECIAIS_PEDIDO[tipoNovo] ? 0 : item.valor,
+        valor_catalogo: TIPOS_ESPECIAIS_PEDIDO[tipoNovo] ? null : item.valorCatalogo,
+        filamento_id: item.filamentos[0]?.filamento_id || null,
+        peso_consumido_g: pesoUnitario * qtd,
+        quantidade_unidades: qtd,
+        tempo_impressao: item.tempo,
+        insumo: insumoTexto,
+        insumos_escolhidos: item.filamentos.length ? item.filamentos : null,
+        ...(grupoInfo || {})
+    };
+    // Frete é do pedido inteiro: fica só no primeiro item
+    if (grupoInfo && grupoInfo.item_numero > 1) novoPedido.frete_pago = 0;
+
+    // Congela taxa do canal + forma de pagamento, imposto e custo de máquina pela configuração vigente hoje
+    if (typeof calcularValoresFinanceirosPedido === 'function') {
+        Object.assign(novoPedido, calcularValoresFinanceirosPedido({
+            origem: novoPedido.origem, valorUnitario: novoPedido.valor_total, quantidade: qtd, tempoImpressao: item.tempo,
+            formaPagamento: novoPedido.forma_pagamento, parcelas: novoPedido.parcelas, jurosCliente: novoPedido.juros_cliente
+        }));
+    }
+
+    // Disponibilidade de filamento antes de abater (as peças prontas não gastam filamento)
+    const prontasPrevistas = ['venda', 'brinde'].includes(tipoDoPedido(novoPedido))
+        ? Math.min(Math.max(Number(item.produto?.estoque_pronta_entrega) || 0, 0), qtd) : 0;
+    const checkEstoque = verificarEstoqueFilamentoPedido({ ...novoPedido, peso_consumido_g: pesoUnitario * (qtd - prontasPrevistas) }, false);
+
+    const { data: pedidoCriado, error } = await _supabase.from('pedidos').insert([novoPedido]).select().single();
+    if (error) throw error;
+
+    // Peças prontas primeiro (venda e brinde; teste e lote de estoque sempre imprimem)
+    const idOuNomeProduto = item.produto ? item.produto.id : novoPedido.produto;
+    const usaProntas = ['venda', 'brinde'].includes(tipoDoPedido(novoPedido));
+    const pronta = usaProntas ? await retirarProntaEntregaComCusto(idOuNomeProduto, qtd, item.produto) : { unidades: 0 };
+    const unidadesImprimir = qtd - pronta.unidades;
+    const pesoImprimir = pesoUnitario * unidadesImprimir;
+
+    // Abate o filamento uma única vez, na criação (a exclusão faz o estorno). Saldo pode ficar negativo = quanto falta repor.
+    const detalheInsumo = pesoImprimir > 0
+        ? (item.filamentos.length ? await abaterFilamentosEscolhidos(item.filamentos, unidadesImprimir) : await abaterFilamentosDoProduto(novoPedido.produto, pesoImprimir))
+        : [];
+    if (pronta.unidades > 0) {
+        detalheInsumo.push({
+            filamento_id: null,
+            nome: '📦 Peça pronta (estoque)',
+            pronta: true,
+            peso_g: Math.round(pesoUnitario * pronta.unidades * 100) / 100,
+            custo_g: pesoUnitario > 0 ? pronta.material_un / pesoUnitario : 0,
+            custo_total: Math.round(pronta.material_un * pronta.unidades * 100) / 100
+        });
+    }
+
+    // Congela no pedido o custo do filamento (custo médio do momento) e as unidades tiradas da pronta-entrega
+    const atualizacao = {
+        custo_insumo: detalheInsumo.length > 0 ? Math.round(detalheInsumo.reduce((acc, d) => acc + d.custo_total, 0) * 100) / 100 : null,
+        custo_insumo_detalhe: detalheInsumo.length > 0 ? detalheInsumo : null,
+        unidades_pronta_entrega: pronta.unidades
+    };
+    if (pronta.unidades > 0) {
+        // Só o que é impresso gasta filamento e máquina agora; as peças prontas trazem o custo do lote
+        atualizacao.peso_consumido_g = pesoImprimir;
+        atualizacao.custo_pronta_entrega = { material_un: pronta.material_un, maquina_un: pronta.maquina_un };
+        const maquinaTotal = Number(novoPedido.custo_maquina) || 0;
+        atualizacao.custo_maquina = Math.round((maquinaTotal * unidadesImprimir / qtd + pronta.maquina_un * pronta.unidades) * 100) / 100;
+    }
+    const { error: errCusto } = await _supabase.from('pedidos').update(atualizacao).eq('id', pedidoCriado.id);
+    if (errCusto) console.error('Erro ao gravar custo do insumo no pedido:', errCusto);
+
+    let falta = null;
+    if (!checkEstoque.disponivel && pesoImprimir > 0) {
+        falta = `${item.nome}: ${checkEstoque.carreteis.filter(c => c.emFalta).map(c => `${c.nome} ${c.saldo}g disp. / ${Math.round(c.necessario)}g nec.`).join(', ') || 'carretel não encontrado no estoque'}`;
+    }
+    return { pedido: pedidoCriado, falta };
+}
+
 async function atualizarStatusPedido(id, novoStatus) {
     try {
         const pedido = listaPedidosGlobal.find(p => p.id === id);
 
-        if (pedido && pedido.status === 'Pagamento Recebido' && novoStatus !== 'Pagamento Recebido') {
-            const confirmou = await confirmarEstornoPagamento(pedido);
-            if (!confirmou) {
+        // Brinde não recebe pagamento e teste não é enviado: explica em vez de mover
+        const tipo = pedido ? tipoDoPedido(pedido) : 'venda';
+        if (pedido && tipo !== 'venda' && novoStatus === 'Pagamento Recebido') {
+            await dialogoAviso({
+                titulo: `${tituloDoPedido(pedido, false)} é ${{ brinde: 'um brinde', teste: 'um teste', estoque: 'um lote de estoque' }[tipo]}`,
+                icone: TIPOS_ESPECIAIS_PEDIDO[tipo].icone,
+                tipo: 'info',
+                mensagem: {
+                    brinde: 'Brinde é um presente: ninguém paga por ele, então não existe pagamento a receber. A jornada dele termina em <strong>Concluído</strong>, quando é enviado.<br><br>O custo do brinde aparece no Resumo Financeiro, em "Brindes, testes e perdas".',
+                    teste: 'Teste é produção interna: ninguém paga por ele. A jornada dele termina em <strong>Concluído</strong>.',
+                    estoque: 'Este lote produz peças para a pronta entrega: ninguém paga por ele agora. Ele termina em <strong>Concluído</strong>, quando as peças entram no estoque. O pagamento vem nas vendas que usarem essas peças.'
+                }[tipo]
+            });
+            return;
+        }
+        if (pedido && tipoSemEnvio(pedido) && novoStatus === 'Aguardando Envio') {
+            await dialogoAviso({
+                titulo: `${tituloDoPedido(pedido, false)} não é enviado`,
+                icone: TIPOS_ESPECIAIS_PEDIDO[tipo].icone, tipo: 'info',
+                mensagem: tipo === 'estoque'
+                    ? 'As peças deste lote ficam guardadas com você, prontas para vender. Depois do acabamento ele vai direto para <strong>Concluído</strong> e as peças entram no estoque pronta entrega.'
+                    : 'Teste fica com você: não tem embalagem para envio nem frete. Depois do acabamento ele vai direto para <strong>Concluído</strong>.'
+            });
+            return;
+        }
+
+        // Lote de estoque: concluir coloca as peças na pronta entrega; sair de Concluído as tira de volta
+        if (pedido && tipo === 'estoque' && (novoStatus === 'Concluído') !== (pedido.status === 'Concluído')) {
+            const { error: erroLote } = await _supabase.rpc('lancar_producao_estoque', {
+                p_pedido_id: pedido.id, p_lancar: novoStatus === 'Concluído'
+            });
+            if (erroLote) {
+                await dialogoAviso({ titulo: 'Não foi possível mover o lote', tipo: 'aviso', mensagem: escaparHtml(erroLote.message) });
                 return;
             }
+            if (typeof carregarProdutos === 'function') carregarProdutos();
         }
 
         const updateData = { status: novoStatus };
 
+        // Entrar em produção ocupa uma impressora: pergunta qual (só as livres). Voltar para a fila a libera.
+        if (pedido && novoStatus === 'Em Produção' && pedido.status !== 'Em Produção') {
+            const impressoraId = await escolherImpressoraParaPedido(pedido);
+            if (!impressoraId) return;
+            updateData.impressora_id = impressoraId;
+        } else if (pedido && novoStatus === 'Novo Pedido') {
+            updateData.impressora_id = null;
+        }
+
         // Data de envio: gravada ao clicar em "Enviar" e apagada se o pedido voltar para antes do envio
-        if (novoStatus === 'Concluído' && pedido && pedido.status === 'Aguardando Envio') {
+        // Teste conclui no acabamento: a data gravada é a de conclusão (vale para o prazo)
+        if (novoStatus === 'Concluído' && pedido && tipoSemEnvio(pedido)) {
             updateData.data_envio = hojeISO();
+        } else if (novoStatus === 'Concluído' && pedido && pedido.status === 'Aguardando Envio') {
+            updateData.data_envio = hojeISO();
+
+            // Pedido com vários produtos: só envia quando todos estão em Aguardando Envio, e envia todos juntos
+            const irmaos = pedido.grupo_pedido && Number(pedido.item_total) > 1
+                ? listaPedidosGlobal.filter(p => p.grupo_pedido === pedido.grupo_pedido && p.id !== pedido.id)
+                : [];
+            if (irmaos.length) {
+                const faltam = irmaos.filter(p => !['Aguardando Envio', 'Concluído'].includes(p.status));
+                if (faltam.length) {
+                    await dialogoAviso({
+                        titulo: 'Ainda não dá para enviar',
+                        tipo: 'aviso',
+                        mensagem: `<p>O <strong class="text-slate-100">Pedido nº ${pedido.grupo_pedido}</strong> vai junto para o cliente e ainda espera:</p>
+                            <ul class="mt-1.5 space-y-0.5">${faltam.sort((a, b) => a.item_numero - b.item_numero).map(p => `<li>• <strong class="text-slate-100">${p.item_numero}/${p.item_total}</strong> ${escaparHtml(p.produto || '')} · ${escaparHtml(p.status || 'Novo Pedido')}</li>`).join('')}</ul>
+                            <p class="mt-1.5">Quando todos estiverem em Aguardando Envio, o envio sai junto.</p>`
+                    });
+                    return;
+                }
+                const prontos = irmaos.filter(p => p.status === 'Aguardando Envio');
+                const resposta = await dialogoConfirmar({
+                    titulo: `Enviar o Pedido nº ${pedido.grupo_pedido} inteiro?`,
+                    tipo: 'info',
+                    confirmar: `Enviar os ${prontos.length + 1} juntos`,
+                    mensagem: `<p>Os ${prontos.length + 1} produtos deste pedido estão prontos. Eles vão juntos para Concluído${CANAIS_COM_FRETE.includes(nomeCanalPedido(pedido)) ? ', e o frete e o rastreio são perguntados uma vez só' : ''}.</p>`
+                });
+                if (resposta !== 'confirmar') return;
+                updateData.__irmaos = prontos.map(p => p.id);
+            }
 
             // Site e WhatsApp: pergunta o frete pago e o rastreio
             if (CANAIS_COM_FRETE.includes(nomeCanalPedido(pedido))) {
@@ -1618,22 +2333,24 @@ async function atualizarStatusPedido(id, novoStatus) {
                 updateData.frete_pago = envio.frete;
                 updateData.codigo_rastreio = envio.rastreio;
             }
+
+            // Os outros itens vão junto: mesma data e rastreio; o frete fica só no item 1 (é do pedido inteiro)
+            if (updateData.__irmaos) {
+                const idsIrmaos = updateData.__irmaos;
+                delete updateData.__irmaos;
+                const primeiro = [pedido, ...irmaos].find(p => Number(p.item_numero) === 1) || pedido;
+                const frete = updateData.frete_pago;
+                if (frete !== undefined && primeiro.id !== pedido.id) updateData.frete_pago = 0;
+                const { error: erroIrmaos } = await _supabase.from('pedidos')
+                    .update({ status: 'Concluído', data_envio: updateData.data_envio, codigo_rastreio: updateData.codigo_rastreio ?? null })
+                    .in('id', idsIrmaos);
+                if (erroIrmaos) throw erroIrmaos;
+                if (frete !== undefined && primeiro.id !== pedido.id) {
+                    await _supabase.from('pedidos').update({ frete_pago: frete }).eq('id', primeiro.id);
+                }
+            }
         } else if (ETAPAS_COM_PRAZO.includes(novoStatus)) {
             updateData.data_envio = null;
-        }
-
-        if (novoStatus === 'Pagamento Recebido') {
-            if (typeof carregarConfigFinanceira === 'function') await carregarConfigFinanceira();
-            const recebimento = pedido ? await perguntarValorRecebido(pedido) : { liquido: null };
-            if (!recebimento) return;
-
-            updateData.status_pagamento = 'Pago';
-            updateData.data_pagamento = new Date().toISOString();
-            updateData.valor_liquido_recebido = recebimento.liquido;
-        } else if (pedido && pedido.status === 'Pagamento Recebido') {
-            updateData.status_pagamento = 'Pendente';
-            updateData.data_pagamento = null;
-            updateData.valor_liquido_recebido = null;
         }
 
         const { error } = await _supabase
@@ -1645,16 +2362,379 @@ async function atualizarStatusPedido(id, novoStatus) {
 
         // O filamento já foi abatido na criação do pedido; mudar de etapa não mexe no estoque
         await carregarPedidos();
+        if (typeof renderizarCardsImpressoras === 'function') renderizarCardsImpressoras();
     } catch (err) {
-        alert('Erro ao atualizar status: ' + err.message);
+        dialogoAviso({ titulo: 'Não foi possível mudar a etapa', tipo: 'erro', mensagem: escaparHtml(err.message) });
     }
 }
 
-async function excluirPedido(id) {
-    if (!confirm('Deseja realmente excluir este pedido?')) return;
+// ==========================================
+// REIMPRESSÃO (FALHA DE IMPRESSÃO)
+// ==========================================
+// A falha é do negócio, não do cliente: o material perdido sai do estoque (mesmos carretéis e
+// proporção do pedido) e entra como custo do próprio pedido, reduzindo o lucro dele.
+const MOTIVOS_FALHA_IMPRESSAO = [
+    'Descolou da mesa', 'Entupiu o bico', 'Warping / empenou', 'Falha de camada',
+    'Queda de energia', 'Acabou o filamento', 'Erro no fatiamento', 'Defeito no acabamento'
+];
+
+// Como os gramas perdidos se dividem entre os carretéis do pedido, com o custo médio atual
+// Máquina perdida na falha: a mesma fração do filamento perdido sobre o custo de máquina da parte impressa
+// (mesma conta da função registrar_reimpressao_pedido no banco, que grava o valor)
+function maquinaPerdidaNaFalha(pedido, pesoPerdido) {
+    const pesoImpresso = Number(pedido.peso_consumido_g) || 0;
+    if (!(pesoImpresso > 0) || !(pesoPerdido > 0)) return 0;
+    const prontas = Number(pedido.unidades_pronta_entrega) || 0;
+    const maquinaProntas = (Number(pedido.custo_pronta_entrega?.maquina_un) || 0) * prontas;
+    const maquinaImpressa = Math.max((Number(pedido.custo_maquina) || 0) - maquinaProntas, 0);
+    return Math.round(maquinaImpressa * Math.min(pesoPerdido / pesoImpresso, 1) * 100) / 100;
+}
+
+function previsaoFalhaPedido(pedido, pesoPerdido) {
+    const filamentos = typeof listaFilamentosGlobal !== 'undefined' ? listaFilamentosGlobal : [];
+    // Peças prontas do estoque não são reimpressas: só os carretéis impressos neste pedido
+    const impressos = (Array.isArray(pedido.custo_insumo_detalhe) ? pedido.custo_insumo_detalhe : []).filter(i => i.filamento_id != null);
+    let base = impressos.length
+        ? impressos
+        : (pedido.filamento_id ? [{ filamento_id: pedido.filamento_id, peso_g: 1, nome: pedido.insumo }] : []);
+    const total = base.reduce((acc, i) => acc + Number(i.peso_g || 0), 0);
+    return base.map(i => {
+        const f = filamentos.find(x => String(x.id) === String(i.filamento_id));
+        const parte = total > 0 ? pesoPerdido * Number(i.peso_g || 0) / total : pesoPerdido / base.length;
+        const custoG = f ? Number(f.custo_medio_g || 0) : Number(i.custo_g || 0);
+        return { nome: f ? `${f.material || ''} ${f.cor || ''}`.trim() : (i.nome || 'Filamento'), peso_g: parte, custo_total: parte * custoG };
+    });
+}
+
+function abrirReimpressaoPedido(id) {
+    const pedido = listaPedidosGlobal.find(p => p.id === id);
+    if (!pedido) return;
+
+    const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const qtd = quantidadeDoPedido(pedido);
+    const pesoTotal = Number(pedido.peso_consumido_g || 0);
+    const pesoUnidade = qtd > 0 ? pesoTotal / qtd : pesoTotal;
+    const voltaParaProducao = pedido.status !== 'Em Produção';
+
+    if (!(pesoTotal > 0) && !(Array.isArray(pedido.custo_insumo_detalhe) && pedido.custo_insumo_detalhe.length)) {
+        dialogoAviso({ titulo: 'Sem filamento registrado', mensagem: `${pedidoEhVenda(pedido) ? `O pedido nº ${pedido.id}` : `O ${tituloDoPedido(pedido, false)}`} não tem peso de filamento registrado, então não há o que abater do estoque.` });
+        return;
+    }
+
+    const opcao = (valor, rotulo, detalhe, marcado) => `
+        <label class="flex items-center gap-2.5 p-2 rounded-lg border border-slate-800 hover:border-slate-600 cursor-pointer has-[:checked]:border-amber-500/70 has-[:checked]:bg-amber-500/5">
+            <input type="radio" name="reimp-opcao" value="${valor}" ${marcado ? 'checked' : ''} class="accent-amber-500">
+            <span class="flex-1 text-xs text-slate-200">${rotulo}</span>
+            <span class="text-[11px] font-mono text-slate-400">${detalhe}</span>
+        </label>`;
+
+    const fundo = document.createElement('div');
+    fundo.className = 'fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4';
+    fundo.innerHTML = `
+        <form role="dialog" aria-modal="true" novalidate class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl space-y-3">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">🔁 Reimprimir · ${tituloDoPedido(pedido, false)}</h3>
+                <button type="button" data-acao="fechar" title="Fechar" class="text-slate-400 hover:text-white text-base">✕</button>
+            </div>
+
+            <p class="text-xs text-slate-300 leading-relaxed">
+                <strong class="text-slate-100">${escaparHtml(pedido.produto || 'Produto')}</strong> · ${qtd} un · usa <strong class="text-slate-100">${Math.round(pesoTotal)}g</strong> de filamento.
+                Quanto foi perdido na falha?
+            </p>
+
+            <div class="space-y-1.5">
+                ${opcao('tudo', 'Perdi a impressão inteira', `${Math.round(pesoTotal)}g`, true)}
+                ${qtd > 1 ? opcao('unidade', 'Perdi 1 unidade', `${Math.round(pesoUnidade)}g`, false) : ''}
+                <label class="flex items-center gap-2.5 p-2 rounded-lg border border-slate-800 hover:border-slate-600 cursor-pointer has-[:checked]:border-amber-500/70 has-[:checked]:bg-amber-500/5">
+                    <input type="radio" name="reimp-opcao" value="parte" class="accent-amber-500">
+                    <span class="flex-1 text-xs text-slate-200">Falhou no meio: perdi</span>
+                    <input type="number" id="reimp-gramas" min="1" step="1" ${pesoTotal > 0 ? `max="${Math.ceil(pesoTotal)}"` : ''} placeholder="0" class="w-24 bg-slate-950 border border-slate-800 rounded-md px-2 py-1 text-xs text-slate-100 font-mono text-right focus:outline-none focus:border-amber-500">
+                    <span class="text-[11px] text-slate-400">g</span>
+                </label>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-0.5">Motivo <span class="font-normal text-slate-500">(opcional)</span></label>
+                ${seletorMotivoHtml('reimp-motivo', MOTIVOS_FALHA_IMPRESSAO, {
+                    classe: 'bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500',
+                    placeholderOutro: 'Ex: falta de filamento no meio',
+                    vazio: 'Não informar'
+                })}
+            </div>
+
+            <div id="reimp-previa" class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-1"></div>
+
+            ${voltaParaProducao ? `<p class="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-800/50 rounded-lg p-2">O pedido volta para <strong>Em Produção</strong> para ser impresso de novo.</p>` : ''}
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button type="button" data-acao="fechar" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">Cancelar</button>
+                <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">Registrar falha</button>
+            </div>
+        </form>
+    `;
+
+    const form = fundo.querySelector('form');
+    const inputGramas = fundo.querySelector('#reimp-gramas');
+    const pesoEscolhido = () => {
+        const opcaoMarcada = form.querySelector('input[name="reimp-opcao"]:checked')?.value;
+        if (opcaoMarcada === 'unidade') return pesoUnidade;
+        if (opcaoMarcada === 'parte') return parseFloat(inputGramas.value) || 0;
+        return pesoTotal;
+    };
+    const atualizarPrevia = () => {
+        const peso = pesoEscolhido();
+        const itens = previsaoFalhaPedido(pedido, peso);
+        const maquina = maquinaPerdidaNaFalha(pedido, peso);
+        const custo = itens.reduce((acc, i) => acc + i.custo_total, 0) + maquina;
+        if (pesoTotal > 0 && peso > pesoTotal) {
+            fundo.querySelector('#reimp-previa').innerHTML = `<p class="text-red-300">A falha não pode passar de ${Math.round(pesoTotal)}g, que é tudo o que o pedido usa. Se falhou mais de uma vez, registre cada falha separada.</p>`;
+            return;
+        }
+        fundo.querySelector('#reimp-previa').innerHTML = peso > 0 ? `
+            ${itens.map(i => `<div class="flex justify-between text-slate-400"><span>Sai do estoque: ${escaparHtml(i.nome)}</span><span class="font-mono text-slate-200">− ${Math.round(i.peso_g)}g</span></div>`).join('')}
+            ${maquina > 0 ? `<div class="flex justify-between text-slate-400"><span>Máquina perdida (energia + desgaste)</span><span class="font-mono text-slate-200">− ${moeda(maquina)}</span></div>` : ''}
+            <div class="flex justify-between font-bold border-t border-slate-800 pt-1"><span class="text-slate-300">Custo da falha</span><span class="font-mono text-red-300">− ${moeda(custo)}</span></div>
+            <p class="text-[10px] text-slate-500">Sai do lucro deste pedido. O cliente não paga pela falha.</p>
+        ` : '<p class="text-slate-500">Informe quantos gramas foram perdidos.</p>';
+    };
+
+    const fechar = () => { document.removeEventListener('keydown', teclado, true); fundo.remove(); };
+    const teclado = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+
+    form.addEventListener('change', atualizarPrevia);
+    inputGramas.addEventListener('input', () => {
+        if (inputGramas.value !== '') form.querySelector('input[value="parte"]').checked = true;
+        atualizarPrevia();
+    });
+    // Digitar os gramas já seleciona a opção "falhou no meio"
+    inputGramas.addEventListener('focus', () => { form.querySelector('input[value="parte"]').checked = true; atualizarPrevia(); });
+    fundo.addEventListener('click', (e) => {
+        if (e.target === fundo || e.target.closest('[data-acao="fechar"]')) fechar();
+    });
+    document.addEventListener('keydown', teclado, true);
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const peso = Math.round(pesoEscolhido() * 100) / 100;
+        if (!(peso > 0) || (pesoTotal > 0 && peso > pesoTotal)) {
+            inputGramas.focus();
+            atualizarPrevia();
+            return;
+        }
+        const botao = form.querySelector('button[type="submit"]');
+        botao.disabled = true;
+        try {
+            const { error } = await _supabase.rpc('registrar_reimpressao_pedido', {
+                p_pedido_id: pedido.id,
+                p_peso_g: peso,
+                p_motivo: valorSeletorMotivo(fundo, 'reimp-motivo'),
+                p_voltar_producao: true
+            });
+            if (error) throw error;
+            fechar();
+            await posMudancaReimpressao(pedido.id);
+        } catch (err) {
+            botao.disabled = false;
+            dialogoAviso({ titulo: 'Erro ao registrar falha', tipo: 'erro', mensagem: escaparHtml(err.message) });
+        }
+    });
+
+    ligarSeletorMotivo(fundo, 'reimp-motivo');
+    document.body.appendChild(fundo);
+    atualizarPrevia();
+    form.querySelector('button[type="submit"]').focus();
+}
+
+async function desfazerReimpressaoPedido(pedidoId, reimpressaoId) {
+    const pedido = listaPedidosGlobal.find(p => p.id === pedidoId);
+    const registro = reimpressoesDoPedido(pedido).find(r => String(r.id) === String(reimpressaoId));
+    if (!registro) return;
+
+    const resposta = await dialogoConfirmar({
+        titulo: 'Desfazer esta falha?',
+        tipo: 'perigo',
+        confirmar: 'Desfazer',
+        mensagem: `<p>A falha de <strong class="text-slate-100">${Math.round(registro.peso_g)}g</strong> em ${formatarDataPedidoBR(registro.data)} sai do pedido e o filamento volta para o estoque.</p><p class="text-amber-300">Use só para corrigir um lançamento errado. A etapa do pedido não muda.</p>`
+    });
+    if (resposta !== 'confirmar') return;
 
     try {
-        const pedido = listaPedidosGlobal.find(p => p.id === id);
+        const { error } = await _supabase.rpc('excluir_reimpressao_pedido', { p_pedido_id: pedidoId, p_reimpressao_id: Number(reimpressaoId) });
+        if (error) throw error;
+        await posMudancaReimpressao(pedidoId);
+    } catch (err) {
+        dialogoAviso({ titulo: 'Erro ao desfazer falha', tipo: 'erro', mensagem: escaparHtml(err.message) });
+    }
+}
+
+// Pedido, estoque e financeiro mudam juntos; o pop-up de detalhes, se aberto, é redesenhado
+async function posMudancaReimpressao(pedidoId) {
+    await Promise.all([
+        carregarPedidos(),
+        typeof carregarFilamentos === 'function' ? carregarFilamentos() : null
+    ]);
+    if (typeof carregarDadosFinanceiros === 'function') carregarDadosFinanceiros();
+    if (pedidoDetalhesAbertoId === pedidoId) abrirDetalhesPedido(pedidoId);
+}
+
+window.abrirReimpressaoPedido = abrirReimpressaoPedido;
+window.desfazerReimpressaoPedido = desfazerReimpressaoPedido;
+window.definirQuadroPedidos = definirQuadroPedidos;
+
+// ==========================================
+// IMPRESSORA DO PEDIDO
+// ==========================================
+// Cada pedido em produção ocupa uma impressora. Ela é escolhida ao entrar em "Em Produção" e fica
+// livre quando o pedido sai da produção. Impressora em manutenção ou fora de uso não recebe impressões.
+const ICONE_IMPRESSORA = `<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2M17 9V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v4"/><rect x="7" y="13" width="10" height="8" rx="2"/></svg>`;
+
+function impressorasCadastradas() {
+    return typeof listaImpressorasGlobal !== 'undefined' && Array.isArray(listaImpressorasGlobal) ? listaImpressorasGlobal : [];
+}
+
+function impressoraDoPedido(pedido) {
+    return pedido?.impressora_id ? impressorasCadastradas().find(i => String(i.id) === String(pedido.impressora_id)) || null : null;
+}
+
+// { codigo: 'livre' | 'imprimindo' | 'manutencao' | 'inativa', pedido? }
+function situacaoImpressora(impressora, ignorarPedidoId = null) {
+    if (!impressora.ativa) return { codigo: 'inativa' };
+    if (impressora.em_manutencao) return { codigo: 'manutencao' };
+    const ocupando = listaPedidosGlobal.find(p => p.status === 'Em Produção' && String(p.impressora_id) === String(impressora.id) && p.id !== ignorarPedidoId);
+    return ocupando ? { codigo: 'imprimindo', pedido: ocupando } : { codigo: 'livre' };
+}
+
+// Pop-up "Em qual impressora?": lista as livres para escolher e mostra por que as outras não estão.
+// Resolve com o id escolhido ou null (cancelou / nenhuma livre).
+function escolherImpressoraParaPedido(pedido) {
+    return new Promise((resolve) => {
+        const impressoras = impressorasCadastradas();
+        const situacoes = impressoras.map(i => ({ impressora: i, situacao: situacaoImpressora(i, pedido.id) }));
+        const livres = situacoes.filter(s => s.situacao.codigo === 'livre');
+        const titulo = tituloDoPedido(pedido, false);
+
+        const motivo = (s) => {
+            if (s.situacao.codigo === 'imprimindo') return `imprimindo ${escaparHtml(tituloDoPedido(s.situacao.pedido, false))}`;
+            return s.situacao.codigo === 'manutencao' ? 'em manutenção' : 'fora de uso';
+        };
+
+        const fundo = document.createElement('div');
+        fundo.className = 'fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4';
+        const preSelecionada = livres.find(s => String(s.impressora.id) === String(pedido.impressora_id)) || livres[0];
+
+        const corpo = impressoras.length === 0
+            ? `<p class="text-xs text-slate-300">Nenhuma impressora cadastrada. Cadastre em <strong class="text-slate-100">Impressoras e Manutenção</strong> para mandar pedidos para a produção.</p>`
+            : livres.length === 0
+                ? `<p class="text-xs text-amber-300 font-semibold">Nenhuma impressora livre agora.</p>
+                   <div class="space-y-1">${situacoes.map(s => `
+                       <div class="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-slate-800/70">
+                           <span class="flex items-center gap-1.5 text-slate-300">${ICONE_IMPRESSORA}${escaparHtml(s.impressora.nome)}</span>
+                           <span class="text-slate-500">${motivo(s)}</span>
+                       </div>`).join('')}</div>
+                   <p class="text-[11px] text-slate-400">${pedido.status === 'Em Produção'
+                       ? 'Quando uma impressora ficar livre, escolha aqui pelo aviso "Escolher impressora" do card.'
+                       : 'O pedido continua na fila. Quando uma impressora terminar, mande imprimir de novo.'}</p>`
+                : `<div class="space-y-1.5">${situacoes.map(s => {
+                       const livre = s.situacao.codigo === 'livre';
+                       return `
+                       <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${livre
+                           ? 'border-slate-800 bg-slate-950/50 cursor-pointer hover:border-slate-600 has-[:checked]:border-indigo-500/70 has-[:checked]:bg-indigo-500/10'
+                           : 'border-slate-800/60 opacity-50 cursor-not-allowed'}">
+                           <span class="flex items-center gap-2 min-w-0">
+                               <input type="radio" name="impressora-escolhida" value="${s.impressora.id}" ${livre ? '' : 'disabled'} ${s === preSelecionada ? 'checked' : ''} class="accent-indigo-500">
+                               <span class="text-slate-400">${ICONE_IMPRESSORA}</span>
+                               <span class="min-w-0">
+                                   <span class="block text-xs font-semibold text-slate-100 truncate">${escaparHtml(s.impressora.nome)}</span>
+                                   ${s.impressora.modelo ? `<span class="block text-[10px] text-slate-500 truncate">${escaparHtml(s.impressora.modelo)}</span>` : ''}
+                               </span>
+                           </span>
+                           <span class="text-[10px] font-semibold shrink-0 ${livre ? 'text-emerald-300' : 'text-slate-500'}">${livre ? 'livre' : motivo(s)}</span>
+                       </label>`;
+                   }).join('')}</div>`;
+
+        const podeEscolher = livres.length > 0;
+        fundo.innerHTML = `
+            <div role="dialog" aria-modal="true" class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2"><span class="text-indigo-300">${ICONE_IMPRESSORA}</span> Em qual impressora? · ${escaparHtml(titulo)}</h3>
+                    <button type="button" data-acao="cancelar" class="text-slate-400 hover:text-white text-base">✕</button>
+                </div>
+                ${corpo}
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                    <button type="button" data-acao="cancelar" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">${podeEscolher ? 'Cancelar' : 'Entendi'}</button>
+                    ${podeEscolher ? '<button type="button" data-acao="confirmar" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs">Imprimir</button>' : ''}
+                </div>
+            </div>`;
+
+        const finalizar = (valor) => {
+            document.removeEventListener('keydown', teclado, true);
+            fundo.remove();
+            resolve(valor);
+        };
+        const teclado = (e) => { if (e.key === 'Escape') { e.stopPropagation(); finalizar(null); } };
+        fundo.addEventListener('click', (e) => {
+            if (e.target === fundo) return finalizar(null);
+            const acao = e.target.closest('[data-acao]')?.dataset.acao;
+            if (acao === 'cancelar') finalizar(null);
+            if (acao === 'confirmar') {
+                const marcado = fundo.querySelector('input[name="impressora-escolhida"]:checked');
+                finalizar(marcado ? parseInt(marcado.value, 10) : null);
+            }
+        });
+        // Duplo clique numa impressora livre já confirma
+        fundo.addEventListener('dblclick', (e) => {
+            const radio = e.target.closest('label')?.querySelector('input[name="impressora-escolhida"]:not([disabled])');
+            if (radio) finalizar(parseInt(radio.value, 10));
+        });
+        document.addEventListener('keydown', teclado, true);
+        document.body.appendChild(fundo);
+        fundo.querySelector('[data-acao="confirmar"]')?.focus();
+    });
+}
+
+// Card em produção sem impressora (pedido antigo ou reimpressão com a impressora ocupada): escolher agora
+async function definirImpressoraDoPedido(id) {
+    const pedido = listaPedidosGlobal.find(p => p.id === id);
+    if (!pedido) return;
+    const impressoraId = await escolherImpressoraParaPedido(pedido);
+    if (!impressoraId) return;
+    const { error } = await _supabase.from('pedidos').update({ impressora_id: impressoraId }).eq('id', id);
+    if (error) {
+        dialogoAviso({ titulo: 'Não foi possível usar esta impressora', tipo: 'aviso', mensagem: escaparHtml(error.message) });
+        return;
+    }
+    await carregarPedidos();
+    if (typeof renderizarCardsImpressoras === 'function') renderizarCardsImpressoras();
+}
+window.definirImpressoraDoPedido = definirImpressoraDoPedido;
+window.aoTrocarCanalNovoPedido = aoTrocarCanalNovoPedido;
+window.atualizarAvisoProntaEntrega = atualizarAvisoProntaEntrega;
+
+async function excluirPedido(id) {
+    const pedidoAlvo = listaPedidosGlobal.find(p => p.id === id);
+    const nome = pedidoAlvo ? tituloDoPedido(pedidoAlvo, false) : 'este pedido';
+    const resposta = await dialogoConfirmar({
+        titulo: `Excluir ${pedidoAlvo && pedidoEhVenda(pedidoAlvo) ? `o ${nome.toLowerCase()}` : `o ${nome}`}?`,
+        tipo: 'perigo',
+        icone: '🗑️',
+        mensagem: pedidoAlvo && tipoDoPedido(pedidoAlvo) === 'estoque' && pedidoAlvo.estoque_lancado
+            ? 'As peças deste lote saem da pronta entrega e o filamento volta para o estoque. Esta ação não pode ser desfeita.'
+            : `O filamento usado volta para o estoque${Number(pedidoAlvo?.unidades_pronta_entrega) > 0 ? ' e as peças prontas voltam para a pronta entrega' : ''}. Esta ação não pode ser desfeita.`,
+        confirmar: 'Excluir'
+    });
+    if (resposta !== 'confirmar') return;
+
+    try {
+        const pedido = pedidoAlvo;
+
+        // Lote já estocado: as peças saem da pronta entrega antes (falha se parte já foi vendida)
+        if (pedido && tipoDoPedido(pedido) === 'estoque' && pedido.estoque_lancado) {
+            const { error: erroLote } = await _supabase.rpc('lancar_producao_estoque', { p_pedido_id: pedido.id, p_lancar: false });
+            if (erroLote) {
+                await dialogoAviso({ titulo: 'Não foi possível excluir o lote', tipo: 'aviso', mensagem: escaparHtml(erroLote.message) });
+                return;
+            }
+        }
 
         const { error } = await _supabase.from('pedidos').delete().eq('id', id);
         if (error) throw error;
@@ -1669,12 +2749,26 @@ async function excluirPedido(id) {
             const qtdEstorno = pedido.unidades_pronta_entrega != null
                 ? parseInt(pedido.unidades_pronta_entrega, 10) || 0
                 : (parseInt(pedido.quantidade_unidades || pedido.quantidade || 1, 10) || 1);
-            await estornarEstoqueProdutoProntaEntrega(pedido.produto, qtdEstorno);
+            const custo = pedido.custo_pronta_entrega;
+            if (custo && qtdEstorno > 0) {
+                // As peças voltam com o custo que tinham, entrando na média das prontas
+                const produtoId = await resolverIdProduto(pedido.produto);
+                if (produtoId) {
+                    const { error: erroDevolver } = await _supabase.rpc('devolver_pronta_entrega_custo', {
+                        p_produto_id: produtoId, p_qtd: qtdEstorno,
+                        p_material_un: custo.material_un ?? null, p_maquina_un: custo.maquina_un ?? null
+                    });
+                    if (erroDevolver) console.error('Erro ao devolver peças prontas:', erroDevolver);
+                    if (typeof carregarProdutos === 'function') carregarProdutos();
+                }
+            } else {
+                await estornarEstoqueProdutoProntaEntrega(pedido.produto, qtdEstorno);
+            }
         }
 
         await carregarPedidos();
     } catch (err) {
-        alert('Erro ao excluir pedido: ' + err.message);
+        dialogoAviso({ titulo: 'Erro ao excluir', tipo: 'erro', mensagem: escaparHtml(err.message) });
     }
 }
 
@@ -1795,3 +2889,18 @@ if (typeof window !== 'undefined') {
 }
 
 // A carga inicial é feita por exibirApp() (auth.js), depois que a sessão é confirmada
+
+// Histórico do pedido no detalhe (fechado por padrão): o banco grava cada mudança importante
+async function carregarHistoricoPedido(id) {
+    const lista = document.getElementById('detalhe-pedido-historico-lista');
+    const qtd = document.getElementById('detalhe-pedido-historico-qtd');
+    if (!lista) return;
+    lista.innerHTML = '<span class="text-slate-500 italic">Carregando…</span>';
+    const { data, error } = await _supabase.from('pedido_historico').select('*').eq('pedido_id', id).order('criado_em', { ascending: false }).limit(100);
+    if (pedidoDetalhesAbertoId !== id) return; // abriu outro pedido no meio-tempo
+    if (error) { lista.innerHTML = '<span class="text-red-300">Não foi possível carregar o histórico.</span>'; return; }
+    if (qtd) qtd.textContent = data && data.length ? `(${data.length})` : '';
+    lista.innerHTML = data && data.length
+        ? data.map(linhaHistoricoHtml).join('')
+        : '<span class="text-slate-500 italic">Nenhuma movimentação registrada ainda (o histórico começou em 13/11/2026).</span>';
+}

@@ -1,0 +1,6 @@
+# Configuração local do Claude Code (não vai para o GitHub)
+.claude/
+
+# Estrutura do banco (repositório público). Backup no Google Drive:
+# G:\Meu Drive\Ilumy Soft\backups\gestao-impressao-3d\supabase
+supabase/

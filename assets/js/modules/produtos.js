@@ -44,6 +44,7 @@ async function carregarSugestoesInsumosCatalogo() {
         const { data: filamentos, error } = await _supabase
             .from('filamentos')
             .select('id, material, cor')
+            .eq('arquivado', false) // arquivados não aparecem para produtos novos
             .order('material', { ascending: true })
             .order('cor', { ascending: true });
 
@@ -197,6 +198,12 @@ function aplicarFiltrosEExibir() {
     renderizarTabelaProdutos(filtrados);
 }
 
+// Ícones de traço das ações, no mesmo padrão do Kanban e do Estoque de Filamentos
+const ICONE_EDITAR_PRODUTO = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.8 2.8 0 0 0-4-4L4 16v4M13.5 6.5l4 4"/></svg>`;
+const ICONE_EXCLUIR_PRODUTO = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`;
+
+const ICONE_CAIXA_PRODUTO = `<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0 block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>`;
+
 function renderizarTabelaProdutos(produtos) {
     const container = document.getElementById('tabela-catalogo-container');
     if (!container) return;
@@ -244,7 +251,7 @@ function renderizarTabelaProdutos(produtos) {
                 const info = precificacao.canais[canal];
                 return `<div class="flex items-center justify-between gap-2 whitespace-nowrap">
                     <span class="flex items-center gap-1 text-[10px] text-slate-400"><span class="w-1.5 h-1.5 rounded-full ${corCanalLista[canal]}"></span>${canal}</span>
-                    <span class="text-emerald-400 font-bold">${moedaProduto(info.preco)}${info.fixo ? ' <span class="text-[9px] text-amber-400" title="Preço fixado à mão">●</span>' : ''}</span>
+                    <span class="${alertaPrecoCanal(info) ? alertaPrecoCanal(info).classe : 'text-emerald-400 font-bold'}" title="${alertaPrecoCanal(info) ? alertaPrecoCanal(info).dica : ''}">${moedaProduto(info.preco)}${info.fixo ? ' <span class="text-[9px] text-amber-400" title="Preço fixado à mão">●</span>' : ''}</span>
                 </div>`;
             }).join('')
             : `<span class="text-emerald-400 font-bold">${moedaProduto(item.preco_base)}</span>`;
@@ -253,21 +260,21 @@ function renderizarTabelaProdutos(produtos) {
             <tr class="hover:bg-slate-800/40 transition">
                 <td class="p-3">
                     ${item.imagem_url ? `
-                        <img src="${item.imagem_url}" alt="${item.nome}" class="w-9 h-9 rounded-lg object-contain bg-[#ffffff] border border-slate-800">
+                        <img src="${escaparHtml(item.imagem_url)}" alt="${escaparHtml(item.nome)}" data-foto-ampliar="${escaparHtml(item.imagem_url)}" data-foto-legenda="${escaparHtml(item.nome)}" class="w-14 h-14 rounded-lg object-contain bg-[#ffffff] border border-slate-800 cursor-zoom-in">
                     ` : `
-                        <div class="w-9 h-9 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-sm text-slate-500">📦</div>
+                        <div class="w-14 h-14 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-base text-slate-500">📦</div>
                     `}
                 </td>
                 <td class="p-3 font-mono text-indigo-400 font-bold">${item.sku || '-'}</td>
                 <td class="p-3 font-semibold text-white">
                     <div class="flex items-center gap-1.5">
-                        <span onclick="abrirDetalhesProdutoPorNome('${item.nome}')" class="hover:text-indigo-400 cursor-pointer transition">${item.nome}</span>
+                        <span onclick="abrirDetalhesProdutoPorNome('${item.nome}')" class="hover:text-indigo-400 cursor-pointer transition">${item.nome}</span>${alertaProdutoLista(precificacao)}
                         ${item.troca_cor_ams ? '<span class="text-[9px] bg-indigo-900/80 text-indigo-300 px-1.5 py-0.2 rounded border border-indigo-700/50" title="Exige AMS / Troca de cor">🎨 Multicor</span>' : ''}
                     </div>
                 </td>
                 <td class="p-3 text-slate-300 whitespace-nowrap">${item.categoria || 'Geral'}</td>
                 <td class="p-3 max-w-[180px]">
-                    <div class="text-slate-200">${item.insumo_padrao || '-'}</div>
+                    <div class="text-slate-200">${escaparHtml(textoSemIdInterno(item.insumo_padrao)) || '-'}</div>
                     <div class="text-[10px] text-slate-500 font-mono">bico: ${item.bico_recomendado || '0.4mm'}</div>
                 </td>
                 <td class="p-3 font-mono text-right text-slate-200 whitespace-nowrap">${formatarTempoCatalogo(item.tempo_impressao)}</td>
@@ -278,18 +285,20 @@ function renderizarTabelaProdutos(produtos) {
                 <td class="p-3 font-mono whitespace-nowrap">
                     ${precificacao ? `
                         <div class="text-white font-bold">${moedaProduto(precificacao.alvo)}</div>
-                        <div class="text-[10px] text-slate-500">margem ${precificacao.margem.pct.toLocaleString('pt-BR')}%</div>
+                        <div class="text-[10px] text-slate-500">cobra ${vezesCusto(precificacao.alvo, precificacao.custo.total)} o custo · lucro ${moedaProduto(precificacao.alvo - precificacao.custo.total)}/peça</div>
                     ` : '<span class="text-slate-600">-</span>'}
                 </td>
                 <td class="p-3 font-mono space-y-0.5 min-w-[150px]">${precosCanais}</td>
                 <td class="p-3 text-center font-mono">
-                    <span class="px-2 py-0.5 rounded border text-[11px] ${item.estoque_pronta_entrega > 0 ? 'bg-emerald-950/60 border-emerald-800 text-emerald-400 font-bold' : 'bg-slate-950 border-slate-800 text-slate-600'}">
-                        📦 ${item.estoque_pronta_entrega || 0}
+                    <span class="inline-flex items-center justify-center gap-1 h-6 px-2 rounded border text-[11px] leading-none align-middle ${item.estoque_pronta_entrega > 0 ? 'bg-emerald-950/60 border-emerald-800 text-emerald-400 font-bold' : 'bg-slate-950 border-slate-800 text-slate-600'}">
+                        ${ICONE_CAIXA_PRODUTO}<span>${item.estoque_pronta_entrega || 0}</span>
                     </span>
                 </td>
-                <td class="p-3 text-right space-x-2">
-                    <button onclick="abrirModalEditarProduto(${item.id})" class="text-slate-400 hover:text-indigo-400 transition" title="Editar SKU">✏️</button>
-                    <button onclick="excluirProduto(${item.id})" class="text-slate-400 hover:text-red-400 transition" title="Excluir SKU">🗑️</button>
+                <td class="p-3 text-right">
+                    <div class="inline-flex items-center gap-0.5">
+                        <button onclick="abrirModalEditarProduto(${item.id})" class="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition" title="Editar: dados, filamentos, foto e preço do produto" aria-label="Editar">${ICONE_EDITAR_PRODUTO}</button>
+                        <button onclick="excluirProduto(${item.id})" class="p-1.5 rounded-md text-slate-400 hover:text-red-300 hover:bg-red-500/10 transition" title="Excluir: apagar este produto do catálogo" aria-label="Excluir">${ICONE_EXCLUIR_PRODUTO}</button>
+                    </div>
                 </td>
             </tr>
         `;
@@ -306,7 +315,8 @@ function renderizarTabelaProdutos(produtos) {
     const contadorAba = document.querySelector('#aba-catalogo span span:last-child');
     if (contadorAba) {
         // Total cadastrado, não o resultado da busca/filtro
-        contadorAba.textContent = `${listaProdutosGlobal.length} SKU(s) Cadastrado(s)`;
+        const qtdProdutos = listaProdutosGlobal.length;
+        contadorAba.textContent = `${qtdProdutos} ${qtdProdutos === 1 ? 'produto cadastrado' : 'produtos cadastrados'}`;
     }
 }
 
@@ -440,40 +450,78 @@ async function previewEUploadImagem(event) {
 }
 
 // SELEÇÃO MÚLTIPLA DE INSUMOS
-function toggleInputInsumo() {
-    const wrapper = document.getElementById('wrapper-input-insumo');
-    const input = document.getElementById('input-prod-insumo');
-    if (!wrapper || !input) return;
+// ==========================================
+// FILAMENTOS DA PEÇA (cada um com os gramas). Peso total = soma; o texto de insumo é montado a partir da lista
+// ==========================================
+let filamentosProdutoModal = []; // [{ filamento_id, gramas }]
 
-    if (wrapper.classList.contains('hidden')) {
-        wrapper.classList.remove('hidden');
-        input.focus();
+const filamentosAtivosProduto = () => (typeof listaFilamentosGlobal !== 'undefined' && Array.isArray(listaFilamentosGlobal) ? listaFilamentosGlobal : []);
+const nomeFilamentoProduto = (f) => `${f.material || ''} ${f.cor || ''}`.trim();
+
+function adicionarFilamentoProduto() {
+    filamentosProdutoModal.push({ filamento_id: '', gramas: '' });
+    renderizarFilamentosProdutoModal();
+}
+function removerFilamentoProduto(i) {
+    filamentosProdutoModal.splice(i, 1);
+    renderizarFilamentosProdutoModal();
+}
+function mudarFilamentoProduto(i, id) {
+    filamentosProdutoModal[i].filamento_id = id ? Number(id) : '';
+    sincronizarFilamentosProdutoModal();
+}
+function mudarGramasProduto(i, valor) {
+    filamentosProdutoModal[i].gramas = valor === '' ? '' : Number(valor);
+    sincronizarFilamentosProdutoModal();
+}
+
+function renderizarFilamentosProdutoModal() {
+    const el = document.getElementById('prod-filamentos-linhas');
+    if (!el) return;
+    const lista = filamentosAtivosProduto();
+    if (!filamentosProdutoModal.length) {
+        el.innerHTML = '<p class="text-[11px] text-slate-500 italic">Nenhum filamento. Clique em + Adicionar filamento.</p>';
     } else {
-        wrapper.classList.add('hidden');
+        el.innerHTML = filamentosProdutoModal.map((item, i) => {
+            const opcoes = lista
+                .filter(f => !f.arquivado || String(f.id) === String(item.filamento_id))
+                .map(f => `<option value="${f.id}" ${String(f.id) === String(item.filamento_id) ? 'selected' : ''}>${escaparHtml(nomeFilamentoProduto(f))} (${Number(f.peso_restante_g) > 0 ? `${Math.round(Number(f.peso_restante_g))} g em estoque` : 'sem estoque'})</option>`).join('');
+            return `
+                <div class="flex items-center gap-2">
+                    <select onchange="mudarFilamentoProduto(${i}, this.value)" class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <option value="">Escolha o filamento</option>${opcoes}
+                    </select>
+                    <div class="relative w-24 shrink-0">
+                        <input type="number" min="0" step="0.1" value="${item.gramas}" oninput="mudarGramasProduto(${i}, this.value)" placeholder="0" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 pr-6 text-xs text-slate-100 text-right focus:outline-none focus:border-indigo-500">
+                        <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 pointer-events-none">g</span>
+                    </div>
+                    <button type="button" onclick="removerFilamentoProduto(${i})" title="Tirar este filamento" class="w-7 h-7 shrink-0 rounded-md text-slate-400 hover:text-red-300 hover:bg-red-500/10">✕</button>
+                </div>`;
+        }).join('');
     }
+    sincronizarFilamentosProdutoModal();
 }
 
-function adicionarTagInsumo(nomeInsumo) {
-    const limpo = nomeInsumo.trim();
-    if (!limpo) return;
-
-    if (!insumosSelecionadosModal.includes(limpo)) {
-        insumosSelecionadosModal.push(limpo);
-        renderizarTagsInsumosModal();
-        atualizarPrecificacaoModal();
-    }
-    
-    const input = document.getElementById('input-prod-insumo');
-    if (input) input.value = '';
-
-    const wrapper = document.getElementById('wrapper-input-insumo');
-    if (wrapper) wrapper.classList.add('hidden');
-}
-
-function removerTagInsumo(index) {
-    insumosSelecionadosModal.splice(index, 1);
-    renderizarTagsInsumosModal();
+// Mantém o peso total e o texto de insumo (usado no resto do sistema) em dia com a lista
+function sincronizarFilamentosProdutoModal() {
+    const lista = filamentosAtivosProduto();
+    const validos = filamentosProdutoModal.filter(i => i.filamento_id);
+    const peso = filamentosProdutoModal.reduce((acc, i) => acc + (Number(i.gramas) || 0), 0);
+    const inputPeso = document.getElementById('input-prod-peso');
+    if (inputPeso) inputPeso.value = peso > 0 ? Math.round(peso * 10) / 10 : '';
+    insumosSelecionadosModal = validos.map(i => {
+        const f = lista.find(x => String(x.id) === String(i.filamento_id));
+        return `[ID:${i.filamento_id}] ${f ? nomeFilamentoProduto(f) : 'Filamento'}`;
+    });
     atualizarPrecificacaoModal();
+}
+
+// Lista do modal a partir do produto: a gravada (insumos_gramas) ou, em produto antigo, o peso dividido por igual
+function filamentosDoProdutoParaModal(produto) {
+    if (!produto) return [];
+    return (typeof insumosComGramas === 'function' ? insumosComGramas(produto) : [])
+        .filter(i => i.filamento_id)
+        .map(i => ({ filamento_id: Number(i.filamento_id), gramas: Math.round(i.gramas * 10) / 10 }));
 }
 
 // ==========================================
@@ -499,6 +547,8 @@ function produtoDoFormularioPreco() {
         insumo_padrao: insumosSelecionadosModal.join(', '),
         custo_embalagem: num('input-prod-embalagem') || 0,
         margem_pct: num('input-prod-margem'),
+        trabalho_min: num('input-prod-trabalho') || 0,
+        insumos_gramas: filamentosProdutoModal.filter(i => i.filamento_id && Number(i.gramas) > 0).map(i => ({ filamento_id: Number(i.filamento_id), gramas: Number(i.gramas) })),
         precos_fixos
     };
 }
@@ -540,13 +590,17 @@ function atualizarPrecificacaoModal() {
     const linha = (rotulo, valor, extra = '', classe = 'text-slate-300') =>
         `<div class="flex justify-between gap-2"><span class="text-slate-400">${rotulo}${extra ? ` <span class="text-slate-500">${extra}</span>` : ''}</span><span class="font-mono ${classe}">${valor}</span></div>`;
     document.getElementById('prod-resumo-custo').innerHTML = `
-        ${linha('Filamento', moedaProduto(c.filamento), `${c.peso}g × ${moedaProduto(c.custoG)}/g${c.filamentoEstimado ? ' (custo padrão: filamento não achado no estoque)' : ''}`)}
+        ${linha('Filamento', moedaProduto(c.filamento), `${c.peso}g × ${moedaProduto(c.custoG)}/g${c.perdaPct > 0 ? ` + ${String(c.perdaPct).replace('.', ',')}% de perda por falha (${moedaProduto(c.perdaFalha)})` : ''}${c.filamentoEstimado ? ' (custo padrão: filamento não achado no estoque)' : ''}`)}
         ${linha('Máquina', moedaProduto(c.maquina), `${c.horas.toFixed(2).replace('.', ',')} h × ${moedaProduto(custoHoraImpressao())}/h`)}
         ${linha('Embalagem e insumos', moedaProduto(c.embalagem))}
+        ${c.trabalhoMin > 0 || Number(configFinanceira.valor_hora_trabalho) > 0
+            ? linha('Seu trabalho', moedaProduto(c.trabalho), Number(configFinanceira.valor_hora_trabalho) > 0
+                ? `${c.trabalhoMin} min × ${moedaProduto(configFinanceira.valor_hora_trabalho)}/h`
+                : 'preencha o valor da sua hora nos Parâmetros')
+            : ''}
         <div class="flex justify-between gap-2 border-t border-slate-800 pt-1 font-semibold"><span class="text-slate-200">(=) Custo de produção</span><span class="font-mono text-slate-100">${moedaProduto(c.total)}</span></div>
-        ${linha('(+) Lucro', moedaProduto(p.alvo - c.total), `margem de ${p.margem.pct.toLocaleString('pt-BR')}% sobre o custo${p.margem.origem === 'padrao' ? ' (padrão)' : ''}`)}
+        ${linha('(+) Lucro', moedaProduto(p.alvo - c.total), `${p.margem.pct.toLocaleString('pt-BR')}%${p.margem.origem === 'padrao' ? ' (padrão)' : ''} sobre o custo · você cobra ${vezesCusto(p.alvo, c.total)} o custo`)}
         <div class="flex justify-between gap-2 font-semibold"><span class="text-slate-200">(=) Você quer receber por unidade</span><span class="font-mono text-emerald-300">${moedaProduto(p.alvo)}</span></div>
-        ${c.total > 0 ? `<div class="text-[10px] text-slate-500 text-right">custo de volta + lucro = ${(p.alvo / c.total).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}× o custo de produção</div>` : ''}
     `;
 
     CANAIS_VENDA.forEach(canal => {
@@ -563,8 +617,21 @@ function atualizarPrecificacaoModal() {
         const input = document.getElementById(`input-prod-preco-${id}`);
         if (input) input.placeholder = info.sugerido.toFixed(2);
         set('prod-recebe', moedaProduto(info.recebe));
-        set('prod-lucro', moedaProduto(info.lucro), `text-right font-mono ${info.lucro >= 0 ? 'text-emerald-400' : 'text-red-400'}`);
+        // Alerta: prejuízo (vermelho) ou lucro baixo, menos de 10% do preço (âmbar). Só avisa, não impede
+        const alerta = alertaPrecoCanal(info);
+        set('prod-lucro', alerta ? `${moedaProduto(info.lucro)} · ${alerta.texto}` : moedaProduto(info.lucro),
+            `text-right font-mono ${alerta ? alerta.classe : 'text-emerald-400'}`);
+        const elLucro = document.getElementById(`prod-lucro-${id}`);
+        if (elLucro) elLucro.title = alerta ? alerta.dica : '';
     });
+}
+
+// Prejuízo ou lucro baixo num canal (usado no cadastro e na bolinha da lista de produtos)
+function alertaPrecoCanal(info) {
+    if (!info || !(info.preco > 0)) return null;
+    if (info.lucro < 0) return { nivel: 'prejuizo', texto: 'prejuízo', classe: 'text-red-400 font-bold', dica: `Prejuízo de ${moedaProduto(-info.lucro)} por peça neste canal` };
+    if (info.lucro < info.preco * 0.1) return { nivel: 'baixo', texto: 'lucro baixo', classe: 'text-amber-300', dica: 'Lucro menor que 10% do preço neste canal' };
+    return null;
 }
 
 // Abre a seção de precificação do modal com os dados do produto (ou vazia, no cadastro)
@@ -585,41 +652,11 @@ async function prepararPrecificacaoModal(produto = null) {
     atualizarPrecificacaoModal();
 }
 
+// Nomes antigos mantidos (chamados na abertura do modal): agora desenham a lista de filamentos com gramas
 function renderizarTagsInsumosModal() {
-    const container = document.getElementById('container-tags-insumos');
-    if (!container) return;
-
-    if (insumosSelecionadosModal.length === 0) {
-        container.innerHTML = `<span class="text-[10px] text-slate-500 italic">Nenhum insumo selecionado</span>`;
-        return;
-    }
-
-    container.innerHTML = insumosSelecionadosModal.map((insumo, index) => `
-        <span class="inline-flex items-center gap-1 bg-indigo-950/80 border border-indigo-700/60 text-indigo-200 text-[10px] font-semibold px-2 py-1 rounded-md">
-            🧵 ${insumo}
-            <button type="button" onclick="removerTagInsumo(${index})" class="text-indigo-400 hover:text-red-400 font-bold ml-1">✕</button>
-        </span>
-    `).join('');
+    renderizarFilamentosProdutoModal();
 }
-
-function configurarListenersInsumo() {
-    const input = document.getElementById('input-prod-insumo');
-    if (!input) return;
-
-    const novoInput = input.cloneNode(true);
-    input.parentNode.replaceChild(novoInput, input);
-
-    novoInput.addEventListener('change', (e) => {
-        adicionarTagInsumo(e.target.value);
-    });
-
-    novoInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ',') {
-            e.preventDefault();
-            adicionarTagInsumo(novoInput.value);
-        }
-    });
-}
+function configurarListenersInsumo() { /* a lista de filamentos usa os próprios campos */ }
 
 async function abrirModalNovoProduto() {
     const modal = document.getElementById('modal-novo-produto');
@@ -633,6 +670,7 @@ async function abrirModalNovoProduto() {
     fotoOriginalModal = null;
     carregarHistoricoPrecoModal(null);
 
+    filamentosProdutoModal = [];
     insumosSelecionadosModal = [];
     renderizarTagsInsumosModal();
     configurarListenersInsumo();
@@ -656,9 +694,10 @@ async function abrirModalNovoProduto() {
     if (statusText) statusText.textContent = 'Nenhum arquivo enviado';
 
     const titulo = document.getElementById('modal-produto-titulo');
-    if (titulo) titulo.innerText = '📦 Cadastrar Novo Produto (SKU)';
+    if (titulo) titulo.innerText = '📦 Cadastrar Novo Produto';
 
     await prepararPrecificacaoModal();
+    renderizarFilamentosProdutoModal(); // depois de carregar os filamentos (opções da lista)
     modal.classList.remove('hidden');
 }
 
@@ -700,21 +739,32 @@ async function salvarProduto(event) {
         categoria: document.getElementById('input-prod-categoria')?.value || 'Geral',
         imagem_url: document.getElementById('input-prod-imagem-url')?.value || null,
         tempo_impressao: document.getElementById('input-prod-tempo')?.value,
-        peso_gramas: document.getElementById('input-prod-peso')?.value ? parseInt(document.getElementById('input-prod-peso').value, 10) : null,
+        peso_gramas: document.getElementById('input-prod-peso')?.value ? Math.round(parseFloat(document.getElementById('input-prod-peso').value)) : null,
         insumo_padrao: insumoFinal,
+        insumos_gramas: formPreco.insumos_gramas.length ? formPreco.insumos_gramas : null,
+        trabalho_min: formPreco.trabalho_min,
         bico_recomendado: document.getElementById('input-prod-bico')?.value || '0.4mm',
         custo_estimado: Math.round(precificacao.custo.total * 100) / 100,
         preco_base: precificacao.canais['WhatsApp'].preco,
         custo_embalagem: formPreco.custo_embalagem,
-        margem_pct: formPreco.margem_pct,
+        // Campo vazio: grava a margem que a prévia usou (a padrão). Sem isso, a margem seria deduzida do preço
+        // base já arredondado para ,90 e os preços subiriam um degrau depois de salvar
+        margem_pct: formPreco.margem_pct ?? precificacao.margem.pct,
         precos_fixos: formPreco.precos_fixos,
-        estoque_pronta_entrega: document.getElementById('input-prod-estoque')?.value ? parseInt(document.getElementById('input-prod-estoque').value, 10) : 0,
         troca_cor_ams: document.getElementById('input-prod-ams')?.checked || insumosSelecionadosModal.length > 1,
         gcode_link: document.getElementById('input-prod-gcode')?.value || '',
         insumos_adicionais: document.getElementById('input-prod-insumos-extra')?.value || '',
         pos_processamento: document.getElementById('input-prod-pos-processamento')?.value || '',
         link_modelo: document.getElementById('input-prod-link-modelo')?.value || ''
     };
+
+    // Peças prontas entram por "📦 Estoque" (Produção Interna) e saem nas vendas. O número só é gravado
+    // daqui se foi mudado à mão (contagem/correção): assim salvar o produto não desfaz uma venda feita no meio-tempo.
+    const campoEstoque = document.getElementById('input-prod-estoque');
+    const estoqueDigitado = campoEstoque?.value !== '' ? parseInt(campoEstoque.value, 10) || 0 : 0;
+    if (!id || String(estoqueDigitado) !== String(campoEstoque?.dataset.original ?? '')) {
+        dadosProduto.estoque_pronta_entrega = Math.max(estoqueDigitado, 0);
+    }
 
     try {
         let error;
@@ -837,6 +887,7 @@ async function abrirModalEditarProduto(id) {
 
     preencherTempoModal(produto.tempo_impressao);
     if (document.getElementById('input-prod-peso')) document.getElementById('input-prod-peso').value = produto.peso_gramas || '';
+    if (document.getElementById('input-prod-trabalho')) document.getElementById('input-prod-trabalho').value = Number(produto.trabalho_min) > 0 ? produto.trabalho_min : '';
     
     if (produto.insumo_padrao) {
         insumosSelecionadosModal = produto.insumo_padrao.split(',').map(s => s.trim()).filter(Boolean);
@@ -850,7 +901,10 @@ async function abrirModalEditarProduto(id) {
     if (wrapperInput) wrapperInput.classList.add('hidden');
 
     if (document.getElementById('input-prod-bico')) document.getElementById('input-prod-bico').value = produto.bico_recomendado || '0.4mm';
-    if (document.getElementById('input-prod-estoque')) document.getElementById('input-prod-estoque').value = produto.estoque_pronta_entrega || 0;
+    if (document.getElementById('input-prod-estoque')) {
+        document.getElementById('input-prod-estoque').value = produto.estoque_pronta_entrega || 0;
+        document.getElementById('input-prod-estoque').dataset.original = String(produto.estoque_pronta_entrega || 0);
+    }
     if (document.getElementById('input-prod-ams')) document.getElementById('input-prod-ams').checked = !!produto.troca_cor_ams;
     if (document.getElementById('input-prod-gcode')) document.getElementById('input-prod-gcode').value = produto.gcode_link || '';
     if (document.getElementById('input-prod-insumos-extra')) document.getElementById('input-prod-insumos-extra').value = produto.insumos_adicionais || '';
@@ -861,23 +915,51 @@ async function abrirModalEditarProduto(id) {
     if (titulo) titulo.innerText = '✏️ Editar Produto (SKU)';
 
     await prepararPrecificacaoModal(produto);
+    // Filamentos com gramas: só depois de carregar a lista de filamentos
+    filamentosProdutoModal = filamentosDoProdutoParaModal(produto);
+    renderizarFilamentosProdutoModal();
     const modal = document.getElementById('modal-novo-produto');
     if (modal) modal.classList.remove('hidden');
 }
 
 async function excluirProduto(id) {
-    if (!confirm('Tem certeza que deseja excluir este produto do catálogo?')) return;
+    const produto = listaProdutosGlobal.find(p => p.id === id);
+    const resposta = await dialogoConfirmar({
+        titulo: 'Excluir produto?',
+        tipo: 'perigo',
+        icone: ICONE_EXCLUIR_PRODUTO,
+        confirmar: 'Excluir',
+        mensagem: `
+            <p><strong class="text-slate-100">${escaparHtml(produto?.nome || 'Este produto')}</strong>${produto?.sku ? ` (${escaparHtml(produto.sku)})` : ''} sai do catálogo, junto com a foto.</p>
+            <p>Os pedidos já feitos com ele continuam no histórico. Esta ação não pode ser desfeita.</p>`
+    });
+    if (resposta !== 'confirmar') return;
 
     try {
-        const fotoDoProduto = listaProdutosGlobal.find(p => p.id === id)?.imagem_url;
+        const fotoDoProduto = produto?.imagem_url;
         const { error } = await _supabase.from('produtos').delete().eq('id', id);
         if (error) throw error;
 
         await apagarFotoSeSemUso(fotoDoProduto, id);
         await carregarProdutos();
     } catch (err) {
-        alert('Erro ao excluir produto: ' + err.message);
+        dialogoAviso({ titulo: 'Erro ao excluir produto', tipo: 'erro', mensagem: escaparHtml(err.message) });
     }
 }
 
 // A carga inicial é feita por exibirApp() (auth.js), depois que a sessão é confirmada
+// "2,1×" (preço ÷ custo): jeito simples de dizer a margem sobre o custo (100% = cobra 2× o custo)
+function vezesCusto(preco, custo) {
+    if (!(custo > 0)) return '—';
+    return `${(preco / custo).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}×`;
+}
+
+// Bolinha ao lado do nome na lista: vermelha se algum canal dá prejuízo, âmbar se algum tem lucro baixo
+function alertaProdutoLista(precificacao) {
+    if (!precificacao) return '';
+    const alertas = CANAIS_VENDA.map(c => [c, alertaPrecoCanal(precificacao.canais[c])]).filter(([, a]) => a);
+    if (!alertas.length) return '';
+    const prejuizo = alertas.some(([, a]) => a.nivel === 'prejuizo');
+    const dica = alertas.map(([c, a]) => `${c}: ${a.texto}`).join(' · ');
+    return `<span class="w-2 h-2 rounded-full ${prejuizo ? 'bg-red-500' : 'bg-amber-400'} shrink-0" title="${escaparHtml(dica)}"></span>`;
+}

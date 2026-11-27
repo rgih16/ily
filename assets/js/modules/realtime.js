@@ -6,7 +6,7 @@
 
 const TABELAS_SINCRONIZADAS = [
     'pedidos', 'produtos', 'filamentos', 'filamento_compras',
-    'impressoras', 'manutencoes', 'despesas', 'custos_fixos', 'config_financeira'
+    'impressoras', 'manutencoes', 'despesas', 'custos_fixos', 'config_financeira', 'entradas'
 ];
 
 // O que recarregar em cada aba quando chega uma alteração
@@ -24,13 +24,10 @@ const RECARGA_POR_ABA = {
     'manutencao': async () => {
         if (typeof carregarDadosManutencao === 'function') await carregarDadosManutencao();
     },
-    'despesas': async () => {
-        if (typeof carregarCustosFixos === 'function') await carregarCustosFixos();
-        if (typeof carregarAbaDespesas === 'function') await carregarAbaDespesas();
-    },
-    'financas': async () => {
+    'financeiro': async () => {
         if (typeof carregarConfigFinanceira === 'function') await carregarConfigFinanceira();
-        if (typeof carregarDadosFinanceiros === 'function') await carregarDadosFinanceiros();
+        if (typeof carregarCustosFixos === 'function') await carregarCustosFixos();
+        if (typeof carregarFinanceiro === 'function') await carregarFinanceiro();
     }
 };
 
